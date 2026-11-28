@@ -1,0 +1,307 @@
+const cm_model_words: u64 = 20
+const cm_model_fixed_bytes: u64 = 80
+const cm_stop_ref: u64 = 4294967294
+const cm_attempt_ref: u64 = 4294967293
+const cm_dispatched_ref: u64 = 4294967292
+const cm_reply_ref: u64 = 4294967291
+const cm_entry_ref: u64 = 4294967290
+
+fn cm_model_set(model: bytes<pg_output_bytes_max>, index: u64, value: u64) -> bytes<pg_output_bytes_max> {
+  let fixed = ex_expect(cm_model_fixed_bytes == cm_model_words * pg_word_bytes, cm_model_words)
+  let start = ex_expect(index < fixed, index * pg_word_bytes)
+  let checked = ex_expect(len(model) >= cm_model_fixed_bytes, len(model))
+  var out: bytes<pg_output_bytes_max> = []
+  push out slice(model, 0, start)
+  push out ex_out_word(value)
+  push out slice(model, start + pg_word_bytes, checked)
+  return out
+}
+
+fn cm_model_item(events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>) -> u64 {
+  let count = ex_expect(len(items) % pg_word_bytes == 0, len(items) / pg_word_bytes)
+  loop item below pg_tokens_max while item < count {
+    let at = ck_word(items, item * pg_word_bytes)
+    if ck_first(events, at) == 17 { return at }
+  }
+  return pg_absent
+}
+
+fn cm_model_claim(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, constants: bytes<pg_output_bytes_max>, token: u64) -> text {
+  let name = ck_name(tokens, offsets, token)
+  if cd_starts(name, "_") and not cd_starts(name, "_climb_") {
+    return ck_error(tokens, offsets, token, "model '" ++ name ++ "': names starting with '_' are reserved")
+  }
+  if cd_builtin_value(name) { return ck_error(tokens, offsets, token, "model '" ++ name ++ "' has the name of a builtin") }
+  let previous = ck_find_constant(tokens, offsets, constants, token)
+  if previous != pg_absent {
+    let position = pg_at(tokens, offsets, ck_word(constants, previous * ck_constant_bytes))
+    let line = ex_decimal(ex_word(tokens, position + 1))
+    let column = ex_decimal(ex_word(tokens, position + 1 + pg_word_bytes))
+    return ck_error(tokens, offsets, token, "'" ++ name ++ "' is already declared at " ++ line ++ ":" ++ column)
+  }
+  return ""
+}
+
+fn cm_model_modes(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, at: u64) -> ck_result {
+  let name = ck_name(tokens, offsets, ck_first(events, cm_field(events, at, 0)))
+  let vector = cm_field(events, at, 3)
+  var cursor = ex_expect(ck_tag(events, vector) == 5, vector + pg_event_bytes)
+  var out: bytes<pg_output_bytes_max> = []
+  loop mode below pg_tokens_max while ck_tag(events, cursor) != 6 {
+    let token = ex_expect(ck_tag(events, cursor) == 3, ck_first(events, cursor))
+    if cd_seen(tokens, offsets, out, token) {
+      return ck_failed(ck_error(tokens, offsets, token, "model '" ++ name ++ "' declares mode '" ++ ck_name(tokens, offsets, token) ++ "' twice"))
+    }
+    if pg_word_bytes > pg_output_bytes_max - len(out) { return ck_failed("bound check_model_modes_bytes_max") }
+    push out ex_out_word(token)
+    cursor = ck_next(events, cursor)
+  }
+  if ck_tag(events, cursor) != 6 { return ck_failed("bound check_model_modes_max") }
+  return ck_passed(hex_of(out))
+}
+
+fn cm_model_wire(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, at: u64) -> ck_result {
+  let token = ck_first(events, cm_field(events, at, 0))
+  let name = ck_name(tokens, offsets, token)
+  let window = cm_option_token(events, cm_field(events, at, 6))
+  let interrupts = cm_field(events, at, 7)
+  let interrupt_first = ex_expect(ck_tag(events, interrupts) == 5, interrupts + pg_event_bytes)
+  if ck_tag(events, interrupt_first) != 6 {
+    if window == pg_absent {
+      let event = ck_first(events, interrupt_first)
+      return ck_failed(ck_error(tokens, offsets, event, "model '" ++ name ++ "' is interruptible only with a window: its interrupted call is the 'interrupted' variant of attempt"))
+    }
+  }
+  let wire = cm_option_token(events, cm_field(events, at, 8))
+  if wire == pg_absent { return ck_passed("0") }
+  let word = ck_name(tokens, offsets, wire)
+  var kind = "0"
+  if word == "anthropic" { kind = "1" }
+  if word == "openai" { kind = "2" }
+  if kind == "0" {
+    return ck_failed(ck_error(tokens, offsets, wire, "model '" ++ name ++ "' speaks wire '" ++ word ++ "': a wire is anthropic or openai"))
+  }
+  if window == pg_absent {
+    return ck_failed(ck_error(tokens, offsets, wire, "model '" ++ name ++ "' speaks a wire only with a window: the HTTP answer decodes into attempt"))
+  }
+  return ck_passed(kind)
+}
+
+fn cm_model_record(events: bytes<pg_output_bytes_max>, at: u64, bound: bytes<pg_output_bytes_max>, modes: bytes<pg_output_bytes_max>, wire: text) -> ck_result {
+  let checked_bound = ex_expect(len(bound) == 3 * pg_word_bytes, len(bound))
+  let token = ck_first(events, cm_field(events, at, 0))
+  let reply = cm_option_token(events, cm_field(events, at, 2))
+  var out: bytes<pg_output_bytes_max> = []
+  push out ex_out_word(token)
+  push out slice(bound, 0, checked_bound)
+  push out ex_out_word(reply)
+  push out ex_out_word(1)
+  push out ex_out_word(0)
+  var wire_id = 0
+  if wire == "1" { wire_id = 1 }
+  if wire == "2" { wire_id = 2 }
+  push out ex_out_word(wire_id)
+  push out ex_out_word(pg_absent)
+  push out ex_out_word(0)
+  push out ex_out_word(0)
+  push out ex_out_word(pg_absent)
+  push out ex_out_word(pg_absent)
+  push out ex_out_word(pg_absent)
+  push out ex_out_word(pg_absent)
+  push out ex_out_word(0)
+  push out ex_out_word(0)
+  push out ex_out_word(pg_absent)
+  push out ex_out_word(pg_absent)
+  push out ex_out_word(len(modes) / pg_word_bytes)
+  let checked_size = ex_expect(len(out) == cm_model_fixed_bytes, len(out))
+  if len(modes) > pg_output_bytes_max - checked_size { return ck_failed("bound check_model_bytes_max") }
+  push out modes
+  return ck_passed(hex_of(out))
+}
+
+fn cm_model_one(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, at: u64) -> ck_result {
+  let token = ck_first(events, cm_field(events, at, 0))
+  let claim = cm_model_claim(tokens, offsets, constants, token)
+  if claim != "" { return ck_failed(claim) }
+  let calls = ck_first(events, cm_field(events, at, 1))
+  match cm_bound(tokens, offsets, constants, calls, "the model's calls bound") {
+    ck_failed(message) => { return ck_failed(message) }
+    ck_passed(bound_hex) => {
+      let bound: bytes<pg_output_bytes_max> = bytes_of_hex(bound_hex)
+      match cm_model_modes(tokens, offsets, events, at) {
+        ck_failed(message) => { return ck_failed(message) }
+        ck_passed(modes_hex) => {
+          let modes: bytes<pg_output_bytes_max> = bytes_of_hex(modes_hex)
+          match cm_model_wire(tokens, offsets, events, at) {
+            ck_failed(message) => { return ck_failed(message) }
+            ck_passed(wire) => { return cm_model_record(events, at, bound, modes, wire) }
+          }
+        }
+      }
+    }
+  }
+}
+
+fn cm_model_declarations(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>) -> ck_result {
+  var model: bytes<pg_output_bytes_max> = []
+  let count = len(items) / pg_word_bytes
+  loop item below pg_tokens_max while item < count {
+    let at = ck_word(items, item * pg_word_bytes)
+    if ck_first(events, at) == 17 {
+      if len(model) != 0 {
+        let token = ck_first(events, cm_field(events, at, 0))
+        let previous = ck_name(tokens, offsets, ck_word(model, 0))
+        return ck_failed(ck_error(tokens, offsets, token, "a harness has one model; '" ++ previous ++ "' is already declared"))
+      }
+      match cm_model_one(tokens, offsets, events, constants, at) {
+        ck_failed(message) => { return ck_failed(message) }
+        ck_passed(encoded) => { model = bytes_of_hex(encoded) }
+      }
+    }
+  }
+  return ck_passed(hex_of(model))
+}
+
+fn cm_model_window(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, at: u64, constants: bytes<pg_output_bytes_max>, model: bytes<pg_output_bytes_max>) -> ck_result {
+  if at == pg_absent { return ck_passed(hex_of(model)) }
+  let token = cm_option_token(events, cm_field(events, at, 6))
+  if token == pg_absent { return ck_passed(hex_of(model)) }
+  match cm_bound(tokens, offsets, constants, token, "the model's context window") {
+    ck_failed(message) => { return ck_failed(message) }
+    ck_passed(encoded) => {
+      let bound: bytes<pg_output_bytes_max> = bytes_of_hex(encoded)
+      let low = ck_word(bound, pg_word_bytes)
+      let high = ck_word(bound, 2 * pg_word_bytes)
+      if low == 0 and high == 0 {
+        return ck_failed(ck_error(tokens, offsets, token, "the model's context window '" ++ ck_name(tokens, offsets, token) ++ "' is 0 tokens"))
+      }
+      var out = cm_model_set(model, 8, ck_word(bound, 0))
+      out = cm_model_set(out, 9, low)
+      out = cm_model_set(out, 10, high)
+      out = cm_model_set(out, 11, ck_builtin_sums)
+      out = cm_model_set(out, 12, ck_builtin_sums + 1)
+      return ck_passed(hex_of(out))
+    }
+  }
+}
+
+fn cm_model_notice(events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, model: bytes<pg_output_bytes_max>) -> bytes<pg_output_bytes_max> {
+  if len(model) == 0 { return model }
+  let count = len(items) / pg_word_bytes
+  loop item below pg_tokens_max while item < count {
+    if ck_first(events, ck_word(items, item * pg_word_bytes)) == 16 { return cm_model_set(model, 13, 5) }
+  }
+  return model
+}
+
+fn cm_model_blob_type(offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, at: u64) -> u64 {
+  let arena = ex_expect(ck_tag(events, at) == 9, at + pg_event_bytes)
+  let count = ck_word(events, arena)
+  let root = ex_expect(ck_word(events, arena + pg_word_bytes) < count, ck_word(events, arena + pg_word_bytes))
+  let node = arena + cd_ast_arena_header_bytes + root * cd_ast_type_node_bytes
+  if events[node] != ct_ast_blob { return pg_absent }
+  return pg_index_of(offsets, ck_word(events, node + 1 + 3 * pg_word_bytes))
+}
+
+fn cm_model_blob_bound(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>) -> ck_result {
+  var found = pg_absent
+  let count = len(items) / pg_word_bytes
+  loop item below pg_tokens_max while item < count {
+    let at = ck_word(items, item * pg_word_bytes)
+    if ck_first(events, at) == 13 {
+      var token = cm_model_blob_type(offsets, events, cm_field(events, at, 3))
+      if token == pg_absent {
+        let attaches = cm_field(events, at, 4)
+        if ck_first(events, attaches) != 0 { token = cm_model_blob_type(offsets, events, attaches + pg_event_bytes) }
+      }
+      if token != pg_absent {
+        if found != pg_absent {
+          if ck_name(tokens, offsets, found) != ck_name(tokens, offsets, token) {
+            let tool = ck_name(tokens, offsets, ck_first(events, cm_field(events, at, 0)))
+            return ck_failed(ck_error(tokens, offsets, token, "tool '" ++ tool ++ "' returns blob<" ++ ck_name(tokens, offsets, token) ++ ">, but another tool returns blob<" ++ ck_name(tokens, offsets, found) ++ ">: the blobs a dispatch returns share one bound"))
+          }
+        }
+        found = token
+      }
+    }
+  }
+  return ck_passed(hex_of(ex_out_word(found)))
+}
+
+fn cm_model_blobs(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, constants: bytes<pg_output_bytes_max>, model: bytes<pg_output_bytes_max>, token: u64) -> ck_result {
+  if token == pg_absent { return ck_passed(hex_of(model)) }
+  if len(model) == 0 {
+    return ck_failed(ck_error(tokens, offsets, token, "a tool that returns a blob needs a model declaration: its blobs reach the model as context entries"))
+  }
+  match cm_bound(tokens, offsets, constants, token, "the bytes a blob may hold") {
+    ck_failed(message) => { return ck_failed(message) }
+    ck_passed(encoded) => {
+      let bound: bytes<pg_output_bytes_max> = bytes_of_hex(encoded)
+      let low = ck_word(bound, pg_word_bytes)
+      let high = ck_word(bound, 2 * pg_word_bytes)
+      if low == 0 and high == 0 { return ck_failed(ck_error(tokens, offsets, token, "blob bound '" ++ ck_name(tokens, offsets, token) ++ "' is 0 bytes")) }
+      var out = cm_model_set(model, 14, ck_word(bound, 0))
+      out = cm_model_set(out, 15, low)
+      out = cm_model_set(out, 16, high)
+      var dispatched = ck_builtin_sums
+      if ck_word(model, 11 * pg_word_bytes) != pg_absent { dispatched = dispatched + 2 }
+      out = cm_model_set(out, 17, dispatched)
+      var attached = 5
+      if ck_word(model, 13 * pg_word_bytes) != pg_absent { attached = attached + 1 }
+      out = cm_model_set(out, 18, attached)
+      return ck_passed(hex_of(out))
+    }
+  }
+}
+
+fn cm_model_seed(model: bytes<pg_output_bytes_max>) -> bytes<pg_output_bytes_max> {
+  var out: bytes<pg_output_bytes_max> = []
+  push out cd_pair(pg_absent, 0)
+  var reply = pg_absent
+  var entry = pg_absent
+  if len(model) != 0 {
+    reply = ck_word(model, 4 * pg_word_bytes)
+    if reply == pg_absent { reply = cm_reply_ref }
+    entry = cm_entry_ref
+  }
+  push out cd_pair(reply, 0)
+  push out cd_pair(entry, 0)
+  if len(model) != 0 {
+    if ck_word(model, 11 * pg_word_bytes) != pg_absent {
+      push out cd_pair(cm_stop_ref, 1)
+      push out cd_pair(cm_attempt_ref, 0)
+    }
+    if ck_word(model, 17 * pg_word_bytes) != pg_absent { push out cd_pair(cm_dispatched_ref, 0) }
+  }
+  return out
+}
+
+fn cm_prepare(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>) -> cm_pair {
+  match cm_model_declarations(tokens, offsets, events, items, constants) {
+    ck_failed(message) => { return cm_pair_failed(message) }
+    ck_passed(declared_hex) => {
+      let declared: bytes<pg_output_bytes_max> = bytes_of_hex(declared_hex)
+      let at = cm_model_item(events, items)
+      match cm_model_window(tokens, offsets, events, at, constants, declared) {
+        ck_failed(message) => { return cm_pair_failed(message) }
+        ck_passed(window_hex) => {
+          let window: bytes<pg_output_bytes_max> = bytes_of_hex(window_hex)
+          let noticed = cm_model_notice(events, items, window)
+          match cm_model_blob_bound(tokens, offsets, events, items) {
+            ck_failed(message) => { return cm_pair_failed(message) }
+            ck_passed(blob_hex) => {
+              let blob: bytes<pg_output_bytes_max> = bytes_of_hex(blob_hex)
+              match cm_model_blobs(tokens, offsets, constants, noticed, ck_word(blob, 0)) {
+                ck_failed(message) => { return cm_pair_failed(message) }
+                ck_passed(model_hex) => {
+                  let model: bytes<pg_output_bytes_max> = bytes_of_hex(model_hex)
+                  return cm_pair_passed(model_hex, hex_of(cm_model_seed(model)))
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

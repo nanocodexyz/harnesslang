@@ -108,9 +108,15 @@ fn cm_frontier(events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_
   loop item below pg_tokens_max while item < len(items) / pg_word_bytes {
     let at = ck_word(items, item * pg_word_bytes)
     let kind = ck_first(events, at)
-    if kind != 11 and kind != 12 and kind != 17 {
+    var pending = kind != 11 and kind != 12 and kind != 17
+    if kind == 17 {
+      let interrupts = cm_field(events, at, 7)
+      let first = ex_expect(ck_tag(events, interrupts) == 5, ck_next(events, interrupts))
+      if ck_tag(events, first) != 6 { pending = true }
+    }
+    if pending {
       if cd_field_bytes > pg_output_bytes_max - len(out) { return ck_failed("bound check_frontier_bytes_max") }
-      push out cd_pair(kind, at)
+      push out cd_pair(kind, item)
     }
   }
   return ck_passed(hex_of(out))
