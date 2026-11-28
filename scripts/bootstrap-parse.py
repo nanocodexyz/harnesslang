@@ -26,7 +26,7 @@ def fixtures():
         "logic": "not a and b or c", "with": "entries with item + 1",
         "with-logic": "a or b with c and d", "index": "entries[1 + 2].field[0]",
         "keyword-field": "value.return", "take": "take events", "take-name": "take",
-        "call-empty": "f()", "call": "f(a, 1 + b, g(c))", 
+        "call-empty": "f()", "call": "f(a, 1 + b, g(c))",
         "wait-bound": "wait(delay) at most delay_max", "hold-bound": "hold() at most hold_max",
         "call-mode": "infer(context) mode fast", "call-settings": "infer(x) with { temperature: 1, limit: f(2) }",
         "call-all": "wait(x) at most delay_max mode fast with { temperature: a + b }",
