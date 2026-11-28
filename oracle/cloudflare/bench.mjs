@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { performance } from "node:perf_hooks";
 import { Platform, startHost } from "./platform.mjs";
@@ -67,7 +67,7 @@ for (let turn = 1; turn <= turns; turn++) {
 await platform.kill();
 host.server.close();
 const steady = times.slice(1).sort((left, right) => left - right);
-const bytes = statSync(values.module).size + (values.wasm === undefined ? 0 : statSync(values.wasm).size);
+const bytes = statSync(values.module).size + (platform.shared ? statSync(join(dirname(resolve(values.module)), "shared.mjs")).size : 0) + (values.wasm === undefined ? 0 : statSync(values.wasm).size);
 console.log(
   "bench program=" + values.program + " format=" + (values.wasm === undefined ? "source" : "wasm") + " deploy_bytes=" + bytes +
     (values.wasm === undefined ? "" : " wasm_bytes=" + statSync(values.wasm).size) + " listen_ms=" + listening.toFixed(0) +
