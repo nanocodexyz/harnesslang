@@ -161,7 +161,7 @@ fn ps_keep(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_ma
   var current = cursor + 1
   let need_error_1 = pg_need_name(tokens, offsets, current, "a list to keep the end of")
   if need_error_1 != "" { return pg_failed(need_error_1) }
-  let list = current
+  let list_cursor = current
   current = current + 1
   var out: bytes<pg_output_bytes_max> = []
   if pg_is_word(tokens, offsets, current, "blobs") {
@@ -170,7 +170,7 @@ fn ps_keep(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_ma
     if need_error_2 != "" { return pg_failed(need_error_2) }
     current = current + 1
     push out pg_begin(109, cursor)
-    push out pg_name(list)
+    push out pg_name(list_cursor)
     let need_error_3 = pg_need_bound(tokens, offsets, current, "the blobs a keep leaves")
     if need_error_3 != "" { return pg_failed(need_error_3) }
     push out pg_name(current)
@@ -182,7 +182,7 @@ fn ps_keep(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_ma
   if need_error_4 != "" { return pg_failed(need_error_4) }
   current = current + 1
   push out pg_begin(107, cursor)
-  push out pg_name(list)
+  push out pg_name(list_cursor)
   match pg_expr(tokens, offsets, current, depth) {
     pg_failed(error) => { return pg_failed(error) }
     pg_passed(after, value) => {
