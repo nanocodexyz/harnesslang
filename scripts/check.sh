@@ -429,6 +429,7 @@ stage census scripts/mutations.sh --census
 stage selfhost-prepare scripts/selfhost-encode.sh --prepare
 queue rules rules
 queue check-config scripts/check-config-drill.sh
+queue shared-host node scripts/check-shared-host.mjs
 queue examples examples_pass
 queue invalid invalid_fail
 queue fn fn_equal
