@@ -8,6 +8,7 @@ const pg_output_bytes_per_token: u64 = 1024
 const pg_output_bytes_max: u64 = 134218752
 const pg_message_bytes_max: u64 = 263168
 const pg_decimal_digits_max: u64 = 20
+const pg_number_bytes: u64 = 8
 const pg_word_bytes: u64 = 4
 const pg_byte_radix: u64 = 256
 const pg_record_header_bytes: u64 = 13
@@ -94,9 +95,9 @@ fn pg_number(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_
   let at = pg_at(tokens, offsets, cursor)
   var out = 0
   var scale = 1
-  loop byte below 8 {
+  loop byte below pg_number_bytes {
     out = out + tokens[at + pg_record_header_bytes + byte] * scale
-    if byte + 1 < 8 { scale = scale * pg_byte_radix }
+    if byte + 1 < pg_number_bytes { scale = scale * pg_byte_radix }
   }
   return out
 }
