@@ -96,8 +96,8 @@ host_sizes() {
   local platform files
   for platform in cloudflare vercel native; do
     case $platform in
-      cloudflare) files=$(git ls-files hosts/cloudflare.mjs) ;;
-      vercel) files=$(git ls-files 'hosts/vercel*.mjs') ;;
+      cloudflare) files=$(git ls-files hosts/cloudflare.mjs hosts/shared.mjs) ;;
+      vercel) files=$(git ls-files 'hosts/vercel*.mjs' hosts/shared.mjs) ;;
       native) files=$(git ls-files hosts/native) ;;
     esac
     if [ -z "$files" ]; then

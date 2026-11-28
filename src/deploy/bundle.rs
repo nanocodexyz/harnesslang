@@ -13,6 +13,7 @@ pub const MANIFEST_FILE: &str = "hl-bundle.json";
 pub const CLOUDFLARE_MAIN: &str = "worker.mjs";
 pub const CLOUDFLARE_PROGRAM: &str = "program.wasm";
 pub const CLOUDFLARE_HOST: &str = include_str!("../../hosts/cloudflare.mjs");
+pub const SHARED_HOST: &str = include_str!("../../hosts/shared.mjs");
 pub const VERCEL_HOST_FILE: &str = "workflows/vercel.mjs";
 pub const VERCEL_PROGRAM: &str = "workflows/program.mjs";
 pub const VERCEL_HOST: &str = include_str!("../../hosts/vercel.mjs");
@@ -142,6 +143,7 @@ pub fn emitted_planted(
             CLOUDFLARE_AUTH_MAIN,
             vec![
                 file(CLOUDFLARE_MAIN, CLOUDFLARE_HOST.as_bytes().to_vec()),
+                file("shared.mjs", SHARED_HOST.as_bytes().to_vec()),
                 file(CLOUDFLARE_PROGRAM, module),
                 file(CLOUDFLARE_AUTH_MAIN, cloudflare_auth(plant).into_bytes()),
             ],
@@ -195,6 +197,7 @@ fn vercel_files(program: &Program, module: &[u8], plant: Plant) -> Vec<File> {
         file("package.json", package.into_bytes()),
         file("next.config.mjs", config.as_bytes().to_vec()),
         file(VERCEL_HOST_FILE, VERCEL_HOST.as_bytes().to_vec()),
+        file("workflows/shared.mjs", SHARED_HOST.as_bytes().to_vec()),
         file(
             VERCEL_PROGRAM,
             crate::emit::wasm::module_js(module).into_bytes(),
