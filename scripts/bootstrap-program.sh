@@ -17,4 +17,6 @@ work=$(mktemp -d "$PWD/output/bootstrap-program.XXXXXXXX")
 echo "bootstrap program: retaining inputs, logs and results in $work"
 python3 -B scripts/bootstrap-program-build.py --out "$work/program.hl" --manifest "$work/composition.json" --oracle "$work/oracle"
 python3 -B scripts/bootstrap-program.py --hl "$hl" --host "$host" --oracle "$work/oracle" --program "$work/program.hl" --composition "$work/composition.json" --out "$work/results"
+python3 -B scripts/bootstrap-program.py --hl "$hl" --host "$host" --oracle "$work/oracle" --program "$work/program.hl" --composition "$work/composition.json" --resource --out "$work/resources"
 echo 'bootstrap program: tracked sources match Rust AST events; not a compiler bootstrap or composed-parser self-parse'
+echo 'bootstrap program: finite resource fixtures checked; not a complete source-size admission proof'

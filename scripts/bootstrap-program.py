@@ -15,6 +15,11 @@ SOURCE_BYTES_MAX = FRONT.SOURCE_BYTES_MAX
 DEPTH_MAX = 64
 EVENT_BYTES = 12
 OUTPUT_BYTES_MAX = 134218752
+RESOURCE_FIXTURE_BYTES_MAX = SOURCE_BYTES_MAX + 1
+RESOURCE_CAP_OFFSETS = (-1, 0, 1)
+RESOURCE_CODE_NAME_BYTES = 65500
+RESOURCE_CODE_FIELDS = 16380
+RESOURCE_CODE_WITNESS_BYTES = 131039
 ABSENT = 4294967295
 ITEM_KINDS = set(range(11, 26))
 STATEMENT_KINDS = set(range(101, 119)) - {116}
@@ -148,6 +153,53 @@ def depth_fixtures():
     return cases
 
 
+def resource_pad(source, source_bytes):
+    remaining = source_bytes - len(source.encode("utf8"))
+    if remaining < 0 or source_bytes > RESOURCE_FIXTURE_BYTES_MAX:
+        raise ValueError("resource fixture exceeds its named source bound")
+    return source + " " * remaining
+
+
+def resource_fixtures():
+    witness = "harness h code " + "x" * RESOURCE_CODE_NAME_BYTES + " { " + "a b " * RESOURCE_CODE_FIELDS + "}"
+    if len(witness.encode("utf8")) != RESOURCE_CODE_WITNESS_BYTES:
+        raise ValueError("code-field diagnostic witness size changed")
+    cases = [{"name": "resource/code-field-diagnostic-witness", "source": witness, "accepted": True},
+             {"name": "resource/code-key-keyword-error", "source": "harness h code named { return limit }", "accepted": False},
+             {"name": "resource/code-key-number-error", "source": "harness h code named { 1 limit }", "accepted": False},
+             {"name": "resource/code-bound-number-error", "source": "harness h code named { key 2 }", "accepted": False},
+             {"name": "resource/code-bound-keyword-error", "source": "harness h code named { key return }", "accepted": False}]
+    prefix, suffix = 'harness h type literal = "', '"'
+    for shape, character in (("ascii", "x"), ("utf8", "é")):
+        width = len(character.encode("utf8"))
+        for offset in RESOURCE_CAP_OFFSETS:
+            size = SOURCE_BYTES_MAX + offset
+            payload_bytes = size - len((prefix + suffix).encode("utf8"))
+            source = prefix + character * (payload_bytes // width) + "x" * (payload_bytes % width) + suffix
+            case = {"name": f"resource/nearcap-{shape}-{size}", "source": source}
+            if size > SOURCE_BYTES_MAX:
+                case["status"] = "bound"
+            else:
+                case["accepted"] = True
+            cases.append(case)
+    code_prefix, code_suffix, field = "harness h code c { ", "}", "a b "
+    fields_max = (SOURCE_BYTES_MAX - len(code_prefix + code_suffix)) // len(field)
+    code = resource_pad(code_prefix + field * fields_max + code_suffix, SOURCE_BYTES_MAX)
+    cases.append({"name": "resource/token-dense-code-fields", "source": code, "accepted": True})
+    values_prefix, value = 'harness h type t = "x"', ' | "x"'
+    values_max = (SOURCE_BYTES_MAX - len(values_prefix)) // len(value)
+    values = resource_pad(values_prefix + value * values_max, SOURCE_BYTES_MAX)
+    cases.append({"name": "resource/literal-dense-type-values", "source": values, "accepted": True})
+    for count in (DEPTH_MAX - 2, DEPTH_MAX - 1, DEPTH_MAX, DEPTH_MAX + 1):
+        source = wrapped("if true {" * count + "return 1" + "}" * count)
+        cases.append({"name": f"resource/depth-dense-{count}",
+                      "source": resource_pad(source, SOURCE_BYTES_MAX)})
+    for case in cases:
+        if len(case["source"].encode("utf8")) > RESOURCE_FIXTURE_BYTES_MAX:
+            raise ValueError("resource fixture exceeds resource source bound")
+    return cases
+
+
 def arguments():
     parser = argparse.ArgumentParser(description=(
         "Compare actual HL lexer -> composed HL whole-program grammar with actual Rust AST events. "
@@ -158,6 +210,8 @@ def arguments():
     parser.add_argument("--lexer-program", type=pathlib.Path, default=ROOT / "compiler/front/lex.hl")
     parser.add_argument("--host", type=pathlib.Path)
     parser.add_argument("--case", action="append", default=[])
+    parser.add_argument("--resource", action="store_true",
+                        help="run only finite near-cap fixtures; --case can select explicit resource or baseline cases")
     parser.add_argument("--seconds-max", type=int, default=FRONT.PROCESS_SECONDS_MAX)
     args = parser.parse_args()
     if args.seconds_max < 1:
@@ -310,6 +364,24 @@ def lexical_expectation(expected):
     return f"error {expected['line']} {expected['column']} {category}".encode("ascii")
 
 
+def compare_source_bound(args, directory, source, modules, expected_bytes, expected_tokens, token_bytes, result):
+    marker = b"bound source_bytes_max"
+    if len(source.read_bytes()) <= SOURCE_BYTES_MAX:
+        raise ValueError("actual Rust oracle returned source bound within source policy")
+    if expected_bytes != marker or expected_tokens != marker:
+        raise ValueError("actual Rust oracle source bounds disagree")
+    result["source_bound"] = "source_bytes_max"
+    result["parser_executed"] = False
+    result["native_parser_executed"] = False
+    result["interpreter_match"] = token_bytes == marker
+    if args.host is not None:
+        actual = native(args, directory, "lexer-native", modules["lexer"], source)
+        result["native_lexer_match"] = actual.read_bytes() == marker
+    result["passed"] = result["interpreter_match"] and result.get("native_lexer_match", True)
+    FRONT.write_json(directory / "result.json", result)
+    return result
+
+
 def compare(args, case, directory, programs, modules):
     source = directory / "source.hl"
     expected_bytes = run(args, directory, "oracle", [args.oracle, source])
@@ -329,6 +401,10 @@ def compare(args, case, directory, programs, modules):
         raise ValueError("actual Rust lexer/program lexical diagnostics disagree")
     result = {"name": case["name"], "oracle_status": expected["status"], "kinds": [],
               "native_executed": args.host is not None}
+    if expected["status"] == "bound":
+        return compare_source_bound(args, directory, source, modules, expected_bytes, expected_tokens, token_bytes, result)
+    result["parser_executed"] = lexical["status"] == "ok"
+    result["native_parser_executed"] = args.host is not None and result["parser_executed"]
     if lexical["status"] == "ok":
         if expected["status"] == "lex_error":
             raise ValueError("HL lexer accepted a Rust lexical error")
@@ -532,15 +608,17 @@ def main():
     composition_copy_pin = FRONT.pin(composition_copy)
     tracked = inventory()
     tracked_pins = [case["origin"] for case in tracked]
-    cases = item_fixtures() + statement_fixtures() + invalid_fixtures() + depth_fixtures() + tracked
-    if len({case["name"] for case in cases}) != len(cases):
+    resource_cases = resource_fixtures() if args.resource else []
+    available = item_fixtures() + statement_fixtures() + invalid_fixtures() + depth_fixtures() + tracked + resource_cases
+    cases = resource_cases if args.resource else available
+    if len({case["name"] for case in available}) != len(available):
         raise ValueError("case names are not unique")
     if args.case:
         wanted = set(args.case)
-        absent = wanted - {case["name"] for case in cases}
+        absent = wanted - {case["name"] for case in available}
         if absent:
             raise ValueError(f"unknown cases: {sorted(absent)}")
-        cases = [case for case in cases if case["name"] in wanted]
+        cases = [case for case in available if case["name"] in wanted]
     programs = {"lexer": args.lexer_program, "parser": args.program}
     pins = pinned_inputs(args, programs) + composition_pins + [composition_copy_pin]
     inputs = preserve_cases(args, cases)
@@ -548,6 +626,12 @@ def main():
     manifest = {"scope": "HL lexer -> whole-program AST events vs actual syntax::parse",
                 "whole_program_parsing": True, "compiler_bootstrap_equivalence": False,
                 "composition": composition_manifest, "composition_copy": composition_copy_pin,
+                "profile": "resource" if args.resource else "default",
+                "acceptance_scope": not (args.resource or args.case),
+                "resource_profile": {"enabled": args.resource, "fixture_bytes_max": RESOURCE_FIXTURE_BYTES_MAX,
+                                     "fixture_count": len(resource_cases),
+                                     "fixture_names": [case["name"] for case in resource_cases],
+                                     "code_field_witness_bytes": RESOURCE_CODE_WITNESS_BYTES},
                 "subset": bool(args.case), "tracked_inventory": tracked_pins,
                 "tracked_sources_selected": sum("origin" in case for case in cases),
                 "excluded_tracked_sources": [], "oversized_tracked_sources": oversized,
@@ -567,26 +651,31 @@ def main():
     module_manifest_pin = FRONT.pin(module_manifest)
     results = execute_cases(args, cases, programs, modules)
     failures = [result for result in results if not result["passed"]]
-    observed = coverage(results, bool(args.case))
+    nonacceptance = bool(args.case) or args.resource
+    observed = coverage(results, nonacceptance)
     mutations = []
-    if not failures and not args.case:
+    if not failures and not nonacceptance:
         for index, mutation in enumerate(source_mutations()):
             mutations.append(mutation_compare(args, mutation, index, programs, modules))
     verify_pins(pins + module_pins + [manifest_pin, module_manifest_pin] + [entry["input"] for entry in inputs])
     if [case["origin"] for case in inventory()] != tracked_pins:
         raise ValueError("tracked .hl inventory changed during run")
     passed = not failures and all(value["passed"] for value in mutations)
-    if not args.case:
+    if not nonacceptance:
         passed = passed and observed["complete"] and len(mutations) == len(source_mutations())
     summary = {"cases": len(results), "passed": len(results) - len(failures), "failures": failures,
                "coverage": observed, "source_mutations": mutations, "subset": bool(args.case),
                "native_executed": args.host is not None, "manifest": manifest_pin,
+               "parser_cases": sum(result.get("parser_executed", False) for result in results),
+               "native_parser_cases": sum(result.get("native_parser_executed", False) for result in results),
                "module_pins": module_pins, "module_manifest": module_manifest_pin,
                "oracle_status_counts": {status: sum(value.get("oracle_status") == status for value in results)
                                         for status in ("ok", "error", "lex_error", "bound")},
-               "acceptance_scope": not args.case, "success": passed}
+               "acceptance_scope": not nonacceptance, "resource_profile_complete": args.resource and not args.case and passed,
+               "profile": "resource" if args.resource else "default",
+               "success": passed}
     FRONT.write_json(args.out / "summary.json", summary)
-    print(f"bootstrap-program: {summary['passed']}/{len(results)} exact whole-program matches; "
+    print(f"bootstrap-program: {summary['passed']}/{len(results)} exact pipeline comparisons; "
           f"native {'executed' if args.host else 'NOT executed'}; {len(mutations)} source mutants")
     return 0 if passed else 1
 
