@@ -430,6 +430,9 @@ stage selfhost-prepare scripts/selfhost-encode.sh --prepare
 queue rules rules
 queue check-config scripts/check-config-drill.sh
 queue shared-host node scripts/check-shared-host.mjs
+queue bootstrap-front scripts/bootstrap-front.sh
+queue climb-defaults python3 -B scripts/climb_defaults.py --host hosts/native/target/release/hl-host
+queue cascade python3 -B scripts/fixtures/cascade_drill.py --out "$(mktemp -d "$PWD/output/cascade.XXXXXXXX")"
 queue examples examples_pass
 queue invalid invalid_fail
 queue fn fn_equal
