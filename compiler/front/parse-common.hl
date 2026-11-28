@@ -34,7 +34,7 @@ fn pg_limits() -> u64 {
   return ex_expect(checked_type == pg_tokens_bytes_max, checked_address)
 }
 
-fn pg_word_value(value: bytes<pg_output_bytes_max>, at: u64) -> u64 {
+fn pg_word_value(value: bytes<pg_tokens_bytes_max>, at: u64) -> u64 {
   let start = ex_expect(at <= len(value), at)
   let checked = ex_expect(pg_word_bytes <= len(value) - start, start)
   var out = 0

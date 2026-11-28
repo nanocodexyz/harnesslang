@@ -217,6 +217,9 @@ def main():
     parts = ["harness front_parse_program\n", "const pg_result_bytes_max: u64 = 268437507\n",
         expression_source(texts[0]), type_source(texts[1]), *texts[2:], entry_source()]
     combined = "\n".join(parts)
+    for alias in ("ex_tokens_bytes_max", "ty_tokens_bytes_max"):
+        combined = replace_once(combined, "const " + alias + ": u64 = 2752525\n", "")
+        combined = re.sub(r"\b" + alias + r"\b", "pg_tokens_bytes_max", combined)
     handler_start = combined.index("\non parse(input:")
     source = (ordered_functions(combined[:handler_start]) + combined[handler_start:]).encode("utf8")
     verify_unchanged(inputs)
