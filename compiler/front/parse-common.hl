@@ -1,0 +1,224 @@
+const pg_tokens_bytes_max: u64 = 2752525
+const pg_tokens_max: u64 = 131073
+const pg_depth_max: u64 = 64
+const pg_absent: u64 = 4294967295
+const pg_event_bytes: u64 = 12
+const pg_keyword_bytes_max: u64 = 13
+const pg_output_bytes_per_token: u64 = 1024
+const pg_output_bytes_max: u64 = 134218752
+const pg_message_bytes_max: u64 = 263168
+const pg_diagnostic_bytes_max: u64 = 526467
+const pg_decimal_digits_max: u64 = 20
+const pg_word_bytes: u64 = 4
+const pg_byte_radix: u64 = 256
+const pg_record_header_bytes: u64 = 13
+
+type pg_result = pg_failed(text) | pg_passed(u64, bytes<pg_output_bytes_max>)
+type pg_piece = pg_piece_bad(u64, u64, u64) | pg_piece_bound(text) | pg_piece_ok(u64, bytes<pg_output_bytes_max>)
+
+tool read_file(file_path: text) -> text effect none
+tool write_bytes(file_path: text, hex: text) -> text effect idempotent
+
+fn pg_word_value(value: bytes<pg_output_bytes_max>, at: u64) -> u64 {
+  let start = ex_expect(at <= len(value), at)
+  let checked = ex_expect(pg_word_bytes <= len(value) - start, start)
+  var out = 0
+  var scale = 1
+  loop byte below pg_word_bytes {
+    out = out + value[checked + byte] * scale
+    scale = scale * pg_byte_radix
+  }
+  return out
+}
+
+fn pg_at(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64) -> u64 {
+  let checked = ex_expect(cursor < len(offsets) / pg_word_bytes, cursor)
+  return ex_word(offsets, checked * pg_word_bytes)
+}
+
+fn pg_index_of(offsets: bytes<pg_tokens_bytes_max>, at: u64) -> u64 {
+  var cursor = 0
+  var found = false
+  loop token below pg_tokens_max while token < len(offsets) / pg_word_bytes and not found {
+    if ex_word(offsets, token * pg_word_bytes) == at { cursor = token found = true }
+  }
+  return ex_expect(found, cursor)
+}
+
+fn pg_kind(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64) -> u64 {
+  return tokens[pg_at(tokens, offsets, cursor)]
+}
+
+fn pg_matches(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, expected: text) -> bool {
+  let raw: bytes<pg_keyword_bytes_max> = bytes_of(expected)
+  let at = pg_at(tokens, offsets, cursor)
+  let size = ex_word(tokens, at + 9)
+  if size != len(raw) { return false }
+  var same = true
+  loop byte below pg_keyword_bytes_max while byte < size and same {
+    if tokens[at + pg_record_header_bytes + byte] != raw[byte] { same = false }
+  }
+  return same
+}
+
+fn pg_is_word(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, expected: text) -> bool {
+  if pg_kind(tokens, offsets, cursor) != 1 { return false }
+  return pg_matches(tokens, offsets, cursor, expected)
+}
+
+fn pg_is_symbol(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, expected: text) -> bool {
+  if pg_kind(tokens, offsets, cursor) != 4 { return false }
+  return pg_matches(tokens, offsets, cursor, expected)
+}
+
+fn pg_name_text(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64) -> text {
+  let at = pg_at(tokens, offsets, cursor)
+  let size = ex_word(tokens, at + 9)
+  return text_of(slice(tokens, at + pg_record_header_bytes, at + pg_record_header_bytes + size))
+}
+
+fn pg_valid_name(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64) -> bool {
+  return ex_valid_name(tokens, pg_at(tokens, offsets, cursor))
+}
+
+fn pg_number(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64) -> u64 {
+  let at = pg_at(tokens, offsets, cursor)
+  var out = 0
+  var scale = 1
+  loop byte below 8 {
+    out = out + tokens[at + pg_record_header_bytes + byte] * scale
+    if byte + 1 < 8 { scale = scale * pg_byte_radix }
+  }
+  return out
+}
+
+fn pg_describe(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64) -> text {
+  let kind = pg_kind(tokens, offsets, cursor)
+  if kind == 1 or kind == 4 { return "'" ++ pg_name_text(tokens, offsets, cursor) ++ "'" }
+  if kind == 2 { return "number " ++ ex_decimal(pg_number(tokens, offsets, cursor)) }
+  if kind == 3 { return "text literal" }
+  return "end of file"
+}
+
+fn pg_error(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, message: text) -> text {
+  let at = pg_at(tokens, offsets, cursor)
+  let raw: bytes<pg_message_bytes_max> = bytes_of(message)
+  return "error " ++ ex_decimal(ex_word(tokens, at + 1)) ++ " " ++ ex_decimal(ex_word(tokens, at + 5)) ++ " " ++ hex_of(raw)
+}
+
+fn pg_unexpected(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, wanted: text) -> text {
+  return pg_error(tokens, offsets, cursor, "expected " ++ wanted ++ ", found " ++ pg_describe(tokens, offsets, cursor))
+}
+
+fn pg_need_name(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, what: text) -> text {
+  if pg_kind(tokens, offsets, cursor) != 1 { return pg_unexpected(tokens, offsets, cursor, what) }
+  if not pg_valid_name(tokens, offsets, cursor) {
+    return pg_error(tokens, offsets, cursor, "expected " ++ what ++ ", found keyword '" ++ pg_name_text(tokens, offsets, cursor) ++ "'")
+  }
+  return ""
+}
+
+fn pg_need_bound(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, what: text) -> text {
+  if pg_kind(tokens, offsets, cursor) == 2 {
+    return pg_error(tokens, offsets, cursor, what ++ " must be a named constant, found number " ++ ex_decimal(pg_number(tokens, offsets, cursor)))
+  }
+  return pg_need_name(tokens, offsets, cursor, "a named constant for " ++ what)
+}
+
+fn pg_need_word(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, wanted: text) -> text {
+  if pg_is_word(tokens, offsets, cursor, wanted) { return "" }
+  return pg_unexpected(tokens, offsets, cursor, "'" ++ wanted ++ "'")
+}
+
+fn pg_need_symbol(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, wanted: text) -> text {
+  if pg_is_symbol(tokens, offsets, cursor, wanted) { return "" }
+  return pg_unexpected(tokens, offsets, cursor, "'" ++ wanted ++ "'")
+}
+
+fn pg_depth_error(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64) -> text {
+  return pg_error(tokens, offsets, cursor, "nesting is deeper than nesting_depth_max (64)")
+}
+
+fn pg_emit(tag: u64, first: u64, second: u64) -> bytes<pg_event_bytes> {
+  var out: bytes<pg_event_bytes> = []
+  push out ex_out_word(tag)
+  push out ex_out_word(first)
+  push out ex_out_word(second)
+  return out
+}
+
+fn pg_begin(kind: u64, at: u64) -> bytes<pg_event_bytes> { return pg_emit(1, kind, at) }
+fn pg_end(kind: u64) -> bytes<pg_event_bytes> { return pg_emit(2, kind, 0) }
+fn pg_name(cursor: u64) -> bytes<pg_event_bytes> { return pg_emit(3, cursor, 0) }
+fn pg_option(present: bool) -> bytes<pg_event_bytes> {
+  var value = 0
+  if present { value = 1 }
+  return pg_emit(4, value, 0)
+}
+fn pg_vec_begin() -> bytes<pg_event_bytes> { return pg_emit(5, 0, 0) }
+fn pg_vec_end() -> bytes<pg_event_bytes> { return pg_emit(6, 0, 0) }
+fn pg_scalar(value: u64) -> bytes<pg_event_bytes> { return pg_emit(7, value, 0) }
+
+fn pg_expr_failure(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, at: u64, category: u64) -> text {
+  let cursor = pg_index_of(offsets, at)
+  if category == 1 { return pg_unexpected(tokens, offsets, cursor, "an expression") }
+  if category == 2 { return pg_need_name(tokens, offsets, cursor, "an expression") }
+  if category == 3 { return pg_need_symbol(tokens, offsets, cursor, ")") }
+  if category == 4 { return pg_need_symbol(tokens, offsets, cursor, "]") }
+  if category == 5 { return pg_need_symbol(tokens, offsets, cursor, ":") }
+  if category == 6 { return pg_need_symbol(tokens, offsets, cursor, "}") }
+  if category == 7 { return pg_need_word(tokens, offsets, cursor, "most") }
+  if category == 8 { return pg_unexpected(tokens, offsets, cursor, "end of file") }
+  if category == 9 { return pg_depth_error(tokens, offsets, cursor) }
+  if category == 11 { return pg_need_name(tokens, offsets, cursor, "the events to take") }
+  if category == 12 { return pg_unexpected(tokens, offsets, cursor, "a field name") }
+  if category == 13 { return pg_need_bound(tokens, offsets, cursor, "the most a wait sleeps") }
+  if category == 14 { return pg_need_name(tokens, offsets, cursor, "a model call mode") }
+  if category == 15 { return pg_need_name(tokens, offsets, cursor, "a model setting") }
+  return pg_error(tokens, offsets, ex_expect(false, cursor), "expression category")
+}
+
+fn pg_type_failure(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, at: u64, category: u64) -> text {
+  let cursor = pg_index_of(offsets, at)
+  if category == 1 or category == 2 { return pg_need_name(tokens, offsets, cursor, "a type") }
+  if category == 3 { return pg_need_symbol(tokens, offsets, cursor, "<") }
+  if category == 4 { return pg_error(tokens, offsets, cursor, "a list needs a capacity: write list<T, constant>") }
+  if category == 5 { return pg_need_symbol(tokens, offsets, cursor, ",") }
+  if category == 9 { return pg_need_symbol(tokens, offsets, cursor, ">") }
+  if category == 10 { return pg_depth_error(tokens, offsets, cursor) }
+  if category == 11 { return pg_unexpected(tokens, offsets, cursor, "end of file") }
+  var wanted = "a list's capacity"
+  if cursor >= 2 {
+    if pg_is_symbol(tokens, offsets, cursor - 1, "<") {
+      wanted = "the bytes a byte buffer may hold"
+      if pg_is_word(tokens, offsets, cursor - 2, "blob") { wanted = "the bytes a blob may hold" }
+    }
+  }
+  return pg_need_bound(tokens, offsets, cursor, wanted)
+}
+
+fn pg_expr(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64) -> pg_result {
+  match ex_parse_prefix(tokens, offsets, cursor, depth) {
+    pg_piece_bad(at, category, context) => { return pg_failed(pg_expr_failure(tokens, offsets, at, category)) }
+    pg_piece_bound(message) => { return pg_failed(message) }
+    pg_piece_ok(end, arena) => {
+      var out: bytes<pg_output_bytes_max> = []
+      push out pg_emit(8, len(arena), 0)
+      push out arena
+      return pg_passed(end, out)
+    }
+  }
+}
+
+fn pg_type(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64) -> pg_result {
+  match ty_parse_prefix(tokens, offsets, cursor, depth) {
+    pg_piece_bad(at, category, context) => { return pg_failed(pg_type_failure(tokens, offsets, at, category)) }
+    pg_piece_bound(message) => { return pg_failed(message) }
+    pg_piece_ok(end, arena) => {
+      var out: bytes<pg_output_bytes_max> = []
+      push out pg_emit(9, len(arena), 0)
+      push out arena
+      return pg_passed(end, out)
+    }
+  }
+}
