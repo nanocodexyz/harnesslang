@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { copyFileSync, mkdirSync, openSync, writeFileSync, writeSync } from "node:fs";
+import { copyFileSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import { dirname, join } from "node:path";
@@ -91,6 +91,8 @@ class Platform {
     this.kills = 0;
     mkdirSync(this.storage, { recursive: true });
     copyFileSync(module, join(dir, "worker.mjs"));
+    this.shared = readFileSync(module, "utf8").includes('from "./shared.mjs"');
+    if (this.shared) copyFileSync(join(dirname(module), "shared.mjs"), join(dir, "shared.mjs"));
     copyFileSync(OBJECT_MODULE, join(dir, "object.mjs"));
     this.wasm = wasm;
     if (wasm !== null) copyFileSync(wasm, join(dir, PROGRAM_WASM));
@@ -109,7 +111,7 @@ class Platform {
       `  sockets = [(name = "http", address = ${capnpText(`${LOOPBACK}:${this.port}`)}, http = (), service = "main")],`,
       ");",
       "const harness :Workerd.Worker = (",
-      `  modules = [(name = "object.mjs", esModule = embed "object.mjs"), (name = "worker.mjs", esModule = embed "worker.mjs")${this.wasm === null ? "" : `, (name = ${capnpText(PROGRAM_WASM)}, wasm = embed ${capnpText(PROGRAM_WASM)})`}],`,
+      `  modules = [(name = "object.mjs", esModule = embed "object.mjs"), (name = "worker.mjs", esModule = embed "worker.mjs")${this.shared ? ', (name = "shared.mjs", esModule = embed "shared.mjs")' : ""}${this.wasm === null ? "" : `, (name = ${capnpText(PROGRAM_WASM)}, wasm = embed ${capnpText(PROGRAM_WASM)})`}],`,
       `  compatibilityDate = ${capnpText(COMPATIBILITY_DATE)},`,
       `  durableObjectNamespaces = [(className = "HarnessObject", uniqueKey = ${capnpText(UNIQUE_KEY)}, enableSql = true)],`,
       '  durableObjectStorage = (localDisk = "storage"),',
