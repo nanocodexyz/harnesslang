@@ -75,6 +75,7 @@ diff_one() {
       esac
       mkdir -p "$dir/host"
       cp "hosts/$target.mjs" "$dir/host/$target.mjs"
+      cp hosts/shared.mjs "$dir/host/shared.mjs"
       if [ "$target" = vercel ]; then
         "$hl" emit --target vercel --format mjs --plant "$plant" "$file" > "$dir/host/program.mjs"
       else

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 const MUTATIONS = {
   dispatch_before_insert: [['const late = this.object.mutation === "cloudflare_fetch_before_insert" &&', "const late ="]],
@@ -34,3 +35,4 @@ for (const [pattern, replacement] of MUTATIONS[name]) {
   source = source.replace(pattern, () => replacement);
 }
 writeFileSync(to, source);
+if (source.includes('from "./shared.mjs"')) copyFileSync(join(dirname(from), "shared.mjs"), join(dirname(to), "shared.mjs"));
