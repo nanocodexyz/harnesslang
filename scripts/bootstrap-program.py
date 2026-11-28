@@ -153,7 +153,7 @@ def arguments():
         "Compare actual HL lexer -> composed HL whole-program grammar with actual Rust AST events. "
         "Default scope includes every tracked .hl, even expected-invalid sources; no exclusions at the source cap. "
         "No builds, timings, paid requests or external jobs. --case explicitly selects a nonacceptance subset."))
-    for field in ("hl", "oracle", "program", "out"):
+    for field in ("hl", "oracle", "program", "composition", "out"):
         parser.add_argument("--" + field, required=True, type=pathlib.Path)
     parser.add_argument("--lexer-program", type=pathlib.Path, default=ROOT / "compiler/front/lex.hl")
     parser.add_argument("--host", type=pathlib.Path)
@@ -162,7 +162,7 @@ def arguments():
     args = parser.parse_args()
     if args.seconds_max < 1:
         parser.error("--seconds-max must be a positive caller bound")
-    for field in ("hl", "oracle", "program", "out", "lexer_program", "host"):
+    for field in ("hl", "oracle", "program", "composition", "out", "lexer_program", "host"):
         value = getattr(args, field)
         if value is not None:
             setattr(args, field, value.resolve())
@@ -398,6 +398,74 @@ def mutation_compare(args, mutation, index, programs, modules):
     return result
 
 
+def composition_pin(value, expected, absolute):
+    if not isinstance(value, dict) or set(value) != {"path", "bytes", "sha256"}:
+        raise ValueError("invalid composition pin fields")
+    if not isinstance(value["path"], str):
+        raise ValueError("invalid composition pin path")
+    path = pathlib.Path(value["path"])
+    if path.is_absolute() != absolute:
+        raise ValueError("composition pin path has wrong scope: " + str(path))
+    resolved = path.resolve() if absolute else (ROOT / path).resolve()
+    if resolved != expected.resolve():
+        raise ValueError("composition pin names wrong input: " + str(path))
+    canonical = str(resolved) if absolute else str(resolved.relative_to(ROOT))
+    if value["path"] != canonical:
+        raise ValueError("composition pin path is not canonical: " + str(path))
+    data = resolved.read_bytes()
+    if type(value["bytes"]) is not int or value["bytes"] != len(data):
+        raise ValueError("composition byte count differs: " + str(path))
+    if value["sha256"] != FRONT.digest(data):
+        raise ValueError("composition digest differs: " + str(path))
+    return {"path": str(resolved), "sha256": value["sha256"]}
+
+
+def composition_inputs(values, expected, absolute):
+    if not isinstance(values, list) or len(values) != len(expected):
+        raise ValueError("composition input inventory differs")
+    pins = []
+    remaining = {str(path.resolve()) for path in expected}
+    for value in values:
+        if not isinstance(value, dict) or not isinstance(value.get("path"), str):
+            raise ValueError("invalid composition input pin")
+        path = pathlib.Path(value["path"])
+        resolved = path.resolve() if absolute else (ROOT / path).resolve()
+        if str(resolved) not in remaining:
+            raise ValueError("unexpected or duplicate composition input: " + str(path))
+        pins.append(composition_pin(value, resolved, absolute))
+        remaining.remove(str(resolved))
+    if remaining:
+        raise ValueError("composition inputs missing")
+    return pins
+
+
+def composition(args):
+    raw = args.composition.read_bytes()
+    value = json.loads(raw)
+    if not isinstance(value, dict) or value.get("kind") != "source composition, no parser execution":
+        raise ValueError("invalid composition manifest kind")
+    if value.get("reused_expression_type_grammar_changes") is not False:
+        raise ValueError("composition did not preserve proven expression/type grammar")
+    required = [ROOT / "scripts/bootstrap-program-build.py"]
+    required.extend(ROOT / "compiler/front" / name for name in
+                    ("parse-expr.hl", "parse-type.hl", "parse-common.hl", "parse-stmt.hl", "parse-program.hl"))
+    pins = composition_inputs(value.get("inputs"), required, False)
+    pins.append(composition_pin(value.get("output"), args.program, True))
+    oracle = value.get("oracle_build")
+    if not isinstance(oracle, dict) or type(oracle.get("returncode")) is not int or oracle["returncode"] != 0:
+        raise ValueError("composition lacks a successful pinned oracle build")
+    required_oracle = [ROOT / name for name in ("scripts/bootstrap-program-oracle.rs", "src/effect.rs",
+                       "src/syntax/mod.rs", "src/syntax/ast.rs", "src/syntax/lexer.rs", "src/syntax/parser.rs")]
+    pins.extend(composition_inputs(oracle.get("inputs"), required_oracle, True))
+    pins.append(composition_pin(oracle.get("executable"), args.oracle, True))
+    command = ["rustc", "--edition=2024", "-O", str(required_oracle[0]), "-o", str(args.oracle)]
+    if oracle.get("command") != command:
+        raise ValueError("composition oracle build command differs")
+    manifest_pin = {"path": str(args.composition), "sha256": FRONT.digest(raw)}
+    pins.append(manifest_pin)
+    return raw, manifest_pin, pins
+
+
 def pinned_inputs(args, programs):
     paths = [args.hl, args.oracle, pathlib.Path(__file__),
              ROOT / "scripts/bootstrap-program-oracle.rs", ROOT / "scripts/bootstrap-parse-oracle.rs",
@@ -455,9 +523,13 @@ def coverage(results, subset):
 
 def main():
     args = arguments()
+    composition_raw, composition_manifest, composition_pins = composition(args)
     if args.out.exists() and any(args.out.iterdir()):
         raise ValueError("output directory must be empty; preserve earlier evidence")
     args.out.mkdir(parents=True, exist_ok=True)
+    composition_copy = args.out / "composition.json"
+    composition_copy.write_bytes(composition_raw)
+    composition_copy_pin = FRONT.pin(composition_copy)
     tracked = inventory()
     tracked_pins = [case["origin"] for case in tracked]
     cases = item_fixtures() + statement_fixtures() + invalid_fixtures() + depth_fixtures() + tracked
@@ -470,11 +542,12 @@ def main():
             raise ValueError(f"unknown cases: {sorted(absent)}")
         cases = [case for case in cases if case["name"] in wanted]
     programs = {"lexer": args.lexer_program, "parser": args.program}
-    pins = pinned_inputs(args, programs)
+    pins = pinned_inputs(args, programs) + composition_pins + [composition_copy_pin]
     inputs = preserve_cases(args, cases)
     oversized = [pin for pin in tracked_pins if pin["source_bytes"] > SOURCE_BYTES_MAX]
     manifest = {"scope": "HL lexer -> whole-program AST events vs actual syntax::parse",
                 "whole_program_parsing": True, "compiler_bootstrap_equivalence": False,
+                "composition": composition_manifest, "composition_copy": composition_copy_pin,
                 "subset": bool(args.case), "tracked_inventory": tracked_pins,
                 "tracked_sources_selected": sum("origin" in case for case in cases),
                 "excluded_tracked_sources": [], "oversized_tracked_sources": oversized,

@@ -6,6 +6,8 @@ const pg_event_bytes: u64 = 12
 const pg_keyword_bytes_max: u64 = 13
 const pg_output_bytes_per_token: u64 = 1024
 const pg_output_bytes_max: u64 = 134218752
+const pg_wire_text_bytes_max: u64 = 268437504
+const pg_transport_text_bytes_max: u64 = 536875014
 const pg_message_bytes_max: u64 = 263168
 const pg_decimal_digits_max: u64 = 20
 const pg_number_bytes: u64 = 8
@@ -13,8 +15,8 @@ const pg_word_bytes: u64 = 4
 const pg_byte_radix: u64 = 256
 const pg_record_header_bytes: u64 = 13
 
-type pg_result = pg_failed(text) | pg_passed(u64, bytes<pg_output_bytes_max>)
-type pg_piece = pg_piece_bad(u64, u64, u64) | pg_piece_bound(text) | pg_piece_ok(u64, bytes<pg_output_bytes_max>)
+type pg_result = pg_failed(text) | pg_passed(u64, text)
+type pg_piece = pg_piece_bad(u64, u64, u64) | pg_piece_bound(text) | pg_piece_ok(u64, text)
 
 tool read_file(file_path: text) -> text effect none
 tool write_bytes(file_path: text, hex: text) -> text effect idempotent
@@ -23,7 +25,10 @@ fn pg_limits() -> u64 {
   let checked_tokens = ex_expect(pg_tokens_max == ex_source_bytes_max + 1, pg_tokens_max)
   let checked_input = ex_expect(pg_tokens_bytes_max == 21 * ex_source_bytes_max + 13, pg_tokens_bytes_max)
   let checked_output = ex_expect(pg_output_bytes_max == checked_tokens * pg_output_bytes_per_token, pg_output_bytes_max)
-  let checked_result = ex_expect(pg_result_bytes_max == 3 + 2 * checked_output, pg_result_bytes_max)
+  let checked_wire = ex_expect(pg_wire_text_bytes_max == 2 * checked_output, pg_wire_text_bytes_max)
+  let checked_result = ex_expect(pg_result_bytes_max == 3 + checked_wire, pg_result_bytes_max)
+  let checked_transport = ex_expect(pg_transport_text_bytes_max == 2 * checked_result, pg_transport_text_bytes_max)
+  let transport_address = ex_expect(checked_transport < pg_absent, checked_transport)
   let checked_address = ex_expect(checked_result <= pg_absent, checked_result)
   let checked_type = ex_expect(ex_source_bytes_max == ty_source_bytes_max, checked_input)
   return ex_expect(checked_type == pg_tokens_bytes_max, checked_address)
@@ -211,11 +216,12 @@ fn pg_expr(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_ma
   match ex_parse_prefix(tokens, offsets, cursor, depth) {
     pg_piece_bad(at, category, context) => { return pg_failed(pg_expr_failure(tokens, offsets, at, category)) }
     pg_piece_bound(message) => { return pg_failed(message) }
-    pg_piece_ok(end, arena) => {
+    pg_piece_ok(end, arena_hex) => {
+      let arena: bytes<pg_output_bytes_max> = bytes_of_hex(arena_hex)
       var out: bytes<pg_output_bytes_max> = []
       push out pg_emit(8, len(arena), 0)
       push out arena
-      return pg_passed(end, out)
+      return pg_passed(end, hex_of(out))
     }
   }
 }
@@ -224,11 +230,12 @@ fn pg_type(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_ma
   match ty_parse_prefix(tokens, offsets, cursor, depth) {
     pg_piece_bad(at, category, context) => { return pg_failed(pg_type_failure(tokens, offsets, at, category)) }
     pg_piece_bound(message) => { return pg_failed(message) }
-    pg_piece_ok(end, arena) => {
+    pg_piece_ok(end, arena_hex) => {
+      let arena: bytes<pg_output_bytes_max> = bytes_of_hex(arena_hex)
       var out: bytes<pg_output_bytes_max> = []
       push out pg_emit(9, len(arena), 0)
       push out arena
-      return pg_passed(end, out)
+      return pg_passed(end, hex_of(out))
     }
   }
 }

@@ -15,7 +15,6 @@ rustfmt --edition 2024 --check scripts/bootstrap-program-oracle.rs
 mkdir -p output
 work=$(mktemp -d "$PWD/output/bootstrap-program.XXXXXXXX")
 echo "bootstrap program: retaining inputs, logs and results in $work"
-python3 -B scripts/bootstrap-program-build.py --out "$work/program.hl" --manifest "$work/composition.json"
-rustc --edition=2024 -O scripts/bootstrap-program-oracle.rs -o "$work/oracle" 2> "$work/oracle-build.log"
-python3 -B scripts/bootstrap-program.py --hl "$hl" --host "$host" --oracle "$work/oracle" --program "$work/program.hl" --out "$work/results"
+python3 -B scripts/bootstrap-program-build.py --out "$work/program.hl" --manifest "$work/composition.json" --oracle "$work/oracle"
+python3 -B scripts/bootstrap-program.py --hl "$hl" --host "$host" --oracle "$work/oracle" --program "$work/program.hl" --composition "$work/composition.json" --out "$work/results"
 echo 'bootstrap program: tracked sources match Rust AST events; not a compiler bootstrap or composed-parser self-parse'

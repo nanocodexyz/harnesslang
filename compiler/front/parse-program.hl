@@ -20,7 +20,7 @@ fn pi_name(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_ma
     else { error = pg_need_name(tokens, offsets, cursor, what) }
   }
   if error != "" { return pg_failed(error) }
-  return pg_passed(cursor + 1, pg_name(cursor))
+  return pg_passed(cursor + 1, hex_of(pg_name(cursor)))
 }
 
 fn pi_optional_name(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, start: u64, word: text, what: text, bound: bool, phrase: u64) -> pg_result {
@@ -47,10 +47,12 @@ fn pi_optional_name(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens
     if bound { mode = 1 }
     match pi_name(tokens, offsets, cursor, what, mode) {
       pg_failed(error_4) => { return pg_failed(error_4) }
-      pg_passed(next, part) => { cursor = next push out part }
+      pg_passed(next, part_encoded) => {
+        let part: bytes<pg_output_bytes_max> = bytes_of_hex(part_encoded)
+        cursor = next push out part }
     }
   }
-  return pg_passed(cursor, out)
+  return pg_passed(cursor, hex_of(out))
 }
 
 fn pi_names(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, start: u64, what: text) -> pg_result {
@@ -60,7 +62,8 @@ fn pi_names(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_m
   loop entry below pg_tokens_max {
     match pi_name(tokens, offsets, cursor, what, 0) {
       pg_failed(error) => { return pg_failed(error) }
-      pg_passed(next, part) => {
+      pg_passed(next, part_encoded) => {
+        let part: bytes<pg_output_bytes_max> = bytes_of_hex(part_encoded)
         cursor = pi_progress(cursor, next)
         if len(part) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
         push out part
@@ -69,7 +72,7 @@ fn pi_names(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_m
     if not pg_is_symbol(tokens, offsets, cursor, ",") {
       if pg_event_bytes > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out pg_vec_end()
-      return pg_passed(cursor, out)
+      return pg_passed(cursor, hex_of(out))
     }
     cursor = cursor + 1
   }
@@ -82,7 +85,7 @@ fn pi_interrupts(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_by
     var out: bytes<pg_output_bytes_max> = []
     push out pg_vec_begin()
     push out pg_vec_end()
-    return pg_passed(cursor, out)
+    return pg_passed(cursor, hex_of(out))
   }
   cursor = cursor + 1
   let error = pg_need_word(tokens, offsets, cursor, "by")
@@ -102,7 +105,7 @@ fn pi_effect(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_
   if pg_is_word(tokens, offsets, cursor, "idempotent") { effect_value = 1 }
   if pg_is_word(tokens, offsets, cursor, "external") { effect_value = 2 }
   if effect_value == pg_absent { return pg_failed(pg_unexpected(tokens, offsets, cursor, "'none', 'idempotent' or 'external'")) }
-  return pg_passed(cursor + 1, pg_scalar(effect_value))
+  return pg_passed(cursor + 1, hex_of(pg_scalar(effect_value)))
 }
 
 fn pi_param(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, start: u64, what: text) -> pg_result {
@@ -113,7 +116,8 @@ fn pi_param(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_m
   push out chunk
   match pi_name(tokens, offsets, cursor, what, 0) {
     pg_failed(error) => { return pg_failed(error) }
-    pg_passed(next, part) => {
+    pg_passed(next, part_encoded) => {
+      let part: bytes<pg_output_bytes_max> = bytes_of_hex(part_encoded)
       cursor = next
       if len(part) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part
@@ -124,7 +128,8 @@ fn pi_param(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_m
   cursor = cursor + 1
   match pg_type(tokens, offsets, cursor, 0) {
     pg_failed(error_3) => { return pg_failed(error_3) }
-    pg_passed(next_2, part_2) => {
+    pg_passed(next_2, part_2_encoded) => {
+      let part_2: bytes<pg_output_bytes_max> = bytes_of_hex(part_2_encoded)
       cursor = next_2
       if len(part_2) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part_2
@@ -133,10 +138,10 @@ fn pi_param(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_m
   let chunk_2 = pg_end(29)
   if len(chunk_2) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
   push out chunk_2
-  return pg_passed(cursor, out)
+  return pg_passed(cursor, hex_of(out))
 }
 
-type pi_parameters = pi_parameters_failed(text) | pi_parameters_passed(u64, bytes<pg_output_bytes_max>, bytes<pg_output_bytes_max>)
+type pi_parameters = pi_parameters_failed(text) | pi_parameters_passed(u64, text, text)
 
 fn pi_params(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, start: u64, defaults_allowed: bool) -> pi_parameters {
   var cursor = start
@@ -150,12 +155,13 @@ fn pi_params(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_
   if pg_is_symbol(tokens, offsets, cursor, ")") {
     push params pg_vec_end()
     push defaults pg_vec_end()
-    return pi_parameters_passed(cursor + 1, params, defaults)
+    return pi_parameters_passed(cursor + 1, hex_of(params), hex_of(defaults))
   }
   loop parameter below pg_tokens_max {
     match pi_param(tokens, offsets, cursor, "a parameter name") {
       pg_failed(error_2) => { return pi_parameters_failed(error_2) }
-      pg_passed(next, part) => {
+      pg_passed(next, part_encoded) => {
+        let part: bytes<pg_output_bytes_max> = bytes_of_hex(part_encoded)
         cursor = pi_progress(cursor, next)
         if len(part) > pg_output_bytes_max - len(params) { return pi_parameters_failed("bound pg_output_bytes_max") }
         push params part
@@ -168,7 +174,8 @@ fn pi_params(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_
       cursor = cursor + 1
       match pg_expr(tokens, offsets, cursor, 0) {
         pg_failed(error_3) => { return pi_parameters_failed(error_3) }
-        pg_passed(next_2, part_2) => {
+        pg_passed(next_2, part_2_encoded) => {
+          let part_2: bytes<pg_output_bytes_max> = bytes_of_hex(part_2_encoded)
           cursor = pi_progress(cursor, next_2)
           if len(part_2) > pg_output_bytes_max - len(defaults) { return pi_parameters_failed("bound pg_output_bytes_max") }
           push defaults part_2
@@ -182,7 +189,7 @@ fn pi_params(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_
       if pg_event_bytes > pg_output_bytes_max - len(defaults) { return pi_parameters_failed("bound pg_output_bytes_max") }
       push params pg_vec_end()
       push defaults pg_vec_end()
-      return pi_parameters_passed(cursor + 1, params, defaults)
+      return pi_parameters_passed(cursor + 1, hex_of(params), hex_of(defaults))
     }
     cursor = cursor + 1
   }
@@ -192,14 +199,16 @@ fn pi_params(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_
 fn pi_param_events(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, defaults_allowed: bool) -> pg_result {
   match pi_params(tokens, offsets, cursor, defaults_allowed) {
     pi_parameters_failed(error) => { return pg_failed(error) }
-    pi_parameters_passed(next, params, defaults) => {
+    pi_parameters_passed(next, params_encoded, defaults_encoded) => {
+      let params: bytes<pg_output_bytes_max> = bytes_of_hex(params_encoded)
+      let defaults: bytes<pg_output_bytes_max> = bytes_of_hex(defaults_encoded)
       var out: bytes<pg_output_bytes_max> = []
       push out params
       if defaults_allowed {
         if len(defaults) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
         push out defaults
       }
-      return pg_passed(next, out)
+      return pg_passed(next, hex_of(out))
     }
   }
 }
@@ -214,14 +223,15 @@ fn pi_optional_type(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens
     cursor = cursor + 1
     match pg_type(tokens, offsets, cursor, 0) {
       pg_failed(error) => { return pg_failed(error) }
-      pg_passed(next, part) => {
+      pg_passed(next, part_encoded) => {
+        let part: bytes<pg_output_bytes_max> = bytes_of_hex(part_encoded)
         cursor = next
         if len(part) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
         push out part
       }
     }
   }
-  return pg_passed(cursor, out)
+  return pg_passed(cursor, hex_of(out))
 }
 
 fn pi_invariant(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, start: u64) -> pg_result {
@@ -233,7 +243,8 @@ fn pi_invariant(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_byt
   cursor = cursor + 1
   match pi_name(tokens, offsets, cursor, "an invariant name", 0) {
     pg_failed(error) => { return pg_failed(error) }
-    pg_passed(next, part) => {
+    pg_passed(next, part_encoded) => {
+      let part: bytes<pg_output_bytes_max> = bytes_of_hex(part_encoded)
       cursor = next
       if len(part) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part
@@ -244,7 +255,8 @@ fn pi_invariant(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_byt
   cursor = cursor + 1
   match pg_expr(tokens, offsets, cursor, 0) {
     pg_failed(error_3) => { return pg_failed(error_3) }
-    pg_passed(next_2, part_2) => {
+    pg_passed(next_2, part_2_encoded) => {
+      let part_2: bytes<pg_output_bytes_max> = bytes_of_hex(part_2_encoded)
       cursor = next_2
       if len(part_2) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part_2
@@ -253,7 +265,7 @@ fn pi_invariant(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_byt
   let chunk_2 = pg_end(19)
   if len(chunk_2) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
   push out chunk_2
-  return pg_passed(cursor, out)
+  return pg_passed(cursor, hex_of(out))
 }
 
 fn pi_constant(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, start: u64) -> pg_result {
@@ -265,7 +277,8 @@ fn pi_constant(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_byte
   cursor = cursor + 1
   match pi_name(tokens, offsets, cursor, "a constant name", 0) {
     pg_failed(error) => { return pg_failed(error) }
-    pg_passed(next, part) => {
+    pg_passed(next, part_encoded) => {
+      let part: bytes<pg_output_bytes_max> = bytes_of_hex(part_encoded)
       cursor = next
       if len(part) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part
@@ -276,7 +289,8 @@ fn pi_constant(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_byte
   cursor = cursor + 1
   match pg_type(tokens, offsets, cursor, 0) {
     pg_failed(error_3) => { return pg_failed(error_3) }
-    pg_passed(next_2, part_2) => {
+    pg_passed(next_2, part_2_encoded) => {
+      let part_2: bytes<pg_output_bytes_max> = bytes_of_hex(part_2_encoded)
       cursor = next_2
       if len(part_2) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part_2
@@ -298,7 +312,7 @@ fn pi_constant(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_byte
   let chunk_3 = pg_end(11)
   if len(chunk_3) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
   push out chunk_3
-  return pg_passed(cursor, out)
+  return pg_passed(cursor, hex_of(out))
 }
 
 fn pi_variant_fields(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, start: u64) -> pg_result {
@@ -310,7 +324,8 @@ fn pi_variant_fields(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_token
     loop field below pg_tokens_max {
       match pg_type(tokens, offsets, cursor, 0) {
         pg_failed(error) => { return pg_failed(error) }
-        pg_passed(next, part) => {
+        pg_passed(next, part_encoded) => {
+          let part: bytes<pg_output_bytes_max> = bytes_of_hex(part_encoded)
           cursor = pi_progress(cursor, next)
           if len(part) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
           push out part
@@ -324,14 +339,14 @@ fn pi_variant_fields(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_token
         let chunk = pg_vec_end()
         if len(chunk) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
         push out chunk
-        return pg_passed(cursor, out)
+        return pg_passed(cursor, hex_of(out))
       }
       cursor = cursor + 1
     }
     return pg_failed("bound pg_tokens_max")
   }
   push out pg_vec_end()
-  return pg_passed(cursor, out)
+  return pg_passed(cursor, hex_of(out))
 }
 
 fn pi_variant(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, start: u64) -> pg_result {
@@ -342,7 +357,8 @@ fn pi_variant(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes
   push out chunk
   match pi_name(tokens, offsets, cursor, "a variant name", 0) {
     pg_failed(error) => { return pg_failed(error) }
-    pg_passed(next, part) => {
+    pg_passed(next, part_encoded) => {
+      let part: bytes<pg_output_bytes_max> = bytes_of_hex(part_encoded)
       cursor = next
       if len(part) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part
@@ -350,7 +366,8 @@ fn pi_variant(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes
   }
   match pi_variant_fields(tokens, offsets, cursor) {
     pg_failed(error_2) => { return pg_failed(error_2) }
-    pg_passed(next_2, part_2) => {
+    pg_passed(next_2, part_2_encoded) => {
+      let part_2: bytes<pg_output_bytes_max> = bytes_of_hex(part_2_encoded)
       cursor = next_2
       if len(part_2) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part_2
@@ -359,7 +376,7 @@ fn pi_variant(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes
   let chunk_2 = pg_end(28)
   if len(chunk_2) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
   push out chunk_2
-  return pg_passed(cursor, out)
+  return pg_passed(cursor, hex_of(out))
 }
 
 fn pi_type_def(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, start: u64) -> pg_result {
@@ -371,7 +388,8 @@ fn pi_type_def(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_byte
   cursor = cursor + 1
   match pi_name(tokens, offsets, cursor, "a type name", 0) {
     pg_failed(error) => { return pg_failed(error) }
-    pg_passed(next, part) => {
+    pg_passed(next, part_encoded) => {
+      let part: bytes<pg_output_bytes_max> = bytes_of_hex(part_encoded)
       cursor = pi_progress(cursor, next)
       if len(part) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part
@@ -394,7 +412,8 @@ fn pi_type_def(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_byte
     if values {
       match pi_name(tokens, offsets, cursor, "a text value", 2) {
         pg_failed(error_3) => { return pg_failed(error_3) }
-        pg_passed(next_2, part_2) => {
+        pg_passed(next_2, part_2_encoded) => {
+          let part_2: bytes<pg_output_bytes_max> = bytes_of_hex(part_2_encoded)
           cursor = pi_progress(cursor, next_2)
           if len(part_2) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
           push out part_2
@@ -403,7 +422,8 @@ fn pi_type_def(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_byte
     } else {
       match pi_variant(tokens, offsets, cursor) {
         pg_failed(error_4) => { return pg_failed(error_4) }
-        pg_passed(next_3, part_3) => {
+        pg_passed(next_3, part_3_encoded) => {
+          let part_3: bytes<pg_output_bytes_max> = bytes_of_hex(part_3_encoded)
           cursor = pi_progress(cursor, next_3)
           if len(part_3) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
           push out part_3
@@ -420,7 +440,7 @@ fn pi_type_def(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_byte
       let chunk_6 = pg_end(12)
       if len(chunk_6) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out chunk_6
-      return pg_passed(cursor, out)
+      return pg_passed(cursor, hex_of(out))
     }
     cursor = cursor + 1
   }
@@ -436,7 +456,8 @@ fn pi_tool(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_ma
   cursor = cursor + 1
   match pi_name(tokens, offsets, cursor, "a tool name", 0) {
     pg_failed(error) => { return pg_failed(error) }
-    pg_passed(next, part) => {
+    pg_passed(next, part_encoded) => {
+      let part: bytes<pg_output_bytes_max> = bytes_of_hex(part_encoded)
       cursor = next
       if len(part) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part
@@ -444,7 +465,8 @@ fn pi_tool(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_ma
   }
   match pi_param_events(tokens, offsets, cursor, true) {
     pg_failed(error_2) => { return pg_failed(error_2) }
-    pg_passed(next_2, part_2) => {
+    pg_passed(next_2, part_2_encoded) => {
+      let part_2: bytes<pg_output_bytes_max> = bytes_of_hex(part_2_encoded)
       cursor = next_2
       if len(part_2) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part_2
@@ -455,7 +477,8 @@ fn pi_tool(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_ma
   cursor = cursor + 1
   match pg_type(tokens, offsets, cursor, 0) {
     pg_failed(error_4) => { return pg_failed(error_4) }
-    pg_passed(next_3, part_3) => {
+    pg_passed(next_3, part_3_encoded) => {
+      let part_3: bytes<pg_output_bytes_max> = bytes_of_hex(part_3_encoded)
       cursor = next_3
       if len(part_3) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part_3
@@ -463,7 +486,8 @@ fn pi_tool(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_ma
   }
   match pi_optional_type(tokens, offsets, cursor, "or", false) {
     pg_failed(error_5) => { return pg_failed(error_5) }
-    pg_passed(next_4, part_4) => {
+    pg_passed(next_4, part_4_encoded) => {
+      let part_4: bytes<pg_output_bytes_max> = bytes_of_hex(part_4_encoded)
       cursor = next_4
       if len(part_4) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part_4
@@ -471,7 +495,8 @@ fn pi_tool(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_ma
   }
   match pi_effect(tokens, offsets, cursor) {
     pg_failed(error_6) => { return pg_failed(error_6) }
-    pg_passed(next_5, part_5) => {
+    pg_passed(next_5, part_5_encoded) => {
+      let part_5: bytes<pg_output_bytes_max> = bytes_of_hex(part_5_encoded)
       cursor = next_5
       if len(part_5) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part_5
@@ -496,7 +521,8 @@ fn pi_tool_tail(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_byt
   var out = prefix
   match pi_interrupts(tokens, offsets, cursor) {
     pg_failed(error) => { return pg_failed(error) }
-    pg_passed(next, part) => {
+    pg_passed(next, part_encoded) => {
+      let part: bytes<pg_output_bytes_max> = bytes_of_hex(part_encoded)
       cursor = next
       if len(part) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part
@@ -504,7 +530,8 @@ fn pi_tool_tail(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_byt
   }
   match pi_optional_name(tokens, offsets, cursor, "jobs", "the jobs a tool keeps running at once", true, 1) {
     pg_failed(error_2) => { return pg_failed(error_2) }
-    pg_passed(next_2, part_2) => {
+    pg_passed(next_2, part_2_encoded) => {
+      let part_2: bytes<pg_output_bytes_max> = bytes_of_hex(part_2_encoded)
       cursor = next_2
       if len(part_2) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part_2
@@ -512,7 +539,8 @@ fn pi_tool_tail(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_byt
   }
   match pi_optional_name(tokens, offsets, cursor, "finds", "the listing a search finds tools of", false, 0) {
     pg_failed(error_3) => { return pg_failed(error_3) }
-    pg_passed(next_3, part_3) => {
+    pg_passed(next_3, part_3_encoded) => {
+      let part_3: bytes<pg_output_bytes_max> = bytes_of_hex(part_3_encoded)
       cursor = next_3
       if len(part_3) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part_3
@@ -520,7 +548,8 @@ fn pi_tool_tail(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_byt
   }
   match pi_optional_name(tokens, offsets, cursor, "paid", "the wallet that pays the call", false, 2) {
     pg_failed(error_4) => { return pg_failed(error_4) }
-    pg_passed(next_4, part_4) => {
+    pg_passed(next_4, part_4_encoded) => {
+      let part_4: bytes<pg_output_bytes_max> = bytes_of_hex(part_4_encoded)
       cursor = next_4
       if len(part_4) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part_4
@@ -529,7 +558,7 @@ fn pi_tool_tail(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_byt
   let chunk = pg_end(13)
   if len(chunk) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
   push out chunk
-  return pg_passed(cursor, out)
+  return pg_passed(cursor, hex_of(out))
 }
 
 fn pi_wallet(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, start: u64) -> pg_result {
@@ -541,7 +570,8 @@ fn pi_wallet(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_
   cursor = cursor + 1
   match pi_name(tokens, offsets, cursor, "a wallet name", 0) {
     pg_failed(error) => { return pg_failed(error) }
-    pg_passed(next, part) => {
+    pg_passed(next, part_encoded) => {
+      let part: bytes<pg_output_bytes_max> = bytes_of_hex(part_encoded)
       cursor = next
       if len(part) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part
@@ -558,7 +588,8 @@ fn pi_wallet(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_
   cursor = cursor + 1
   match pi_name(tokens, offsets, cursor, "the most a wallet spends in a session", 1) {
     pg_failed(error_5) => { return pg_failed(error_5) }
-    pg_passed(next_2, part_2) => {
+    pg_passed(next_2, part_2_encoded) => {
+      let part_2: bytes<pg_output_bytes_max> = bytes_of_hex(part_2_encoded)
       cursor = next_2
       if len(part_2) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part_2
@@ -575,7 +606,8 @@ fn pi_wallet(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_
   cursor = cursor + 1
   match pi_name(tokens, offsets, cursor, "the most one payment charges", 1) {
     pg_failed(error_9) => { return pg_failed(error_9) }
-    pg_passed(next_3, part_3) => {
+    pg_passed(next_3, part_3_encoded) => {
+      let part_3: bytes<pg_output_bytes_max> = bytes_of_hex(part_3_encoded)
       cursor = next_3
       if len(part_3) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part_3
@@ -592,7 +624,8 @@ fn pi_wallet(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_
   cursor = cursor + 1
   match pi_name(tokens, offsets, cursor, "the payments one paid call makes", 1) {
     pg_failed(error_13) => { return pg_failed(error_13) }
-    pg_passed(next_4, part_4) => {
+    pg_passed(next_4, part_4_encoded) => {
+      let part_4: bytes<pg_output_bytes_max> = bytes_of_hex(part_4_encoded)
       cursor = next_4
       if len(part_4) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part_4
@@ -601,7 +634,7 @@ fn pi_wallet(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_
   let chunk_2 = pg_end(15)
   if len(chunk_2) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
   push out chunk_2
-  return pg_passed(cursor, out)
+  return pg_passed(cursor, hex_of(out))
 }
 
 fn pi_listing(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, start: u64) -> pg_result {
@@ -622,7 +655,8 @@ fn pi_listing(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes
   cursor = cursor + 1
   match pi_name(tokens, offsets, cursor, "a listing name", 0) {
     pg_failed(error_4) => { return pg_failed(error_4) }
-    pg_passed(next, part) => {
+    pg_passed(next, part_encoded) => {
+      let part: bytes<pg_output_bytes_max> = bytes_of_hex(part_encoded)
       cursor = next
       if len(part) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part
@@ -633,7 +667,8 @@ fn pi_listing(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes
   cursor = cursor + 1
   match pi_name(tokens, offsets, cursor, "the tools one listing may hold", 1) {
     pg_failed(error_6) => { return pg_failed(error_6) }
-    pg_passed(next_2, part_2) => {
+    pg_passed(next_2, part_2_encoded) => {
+      let part_2: bytes<pg_output_bytes_max> = bytes_of_hex(part_2_encoded)
       cursor = next_2
       if len(part_2) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part_2
@@ -644,7 +679,8 @@ fn pi_listing(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes
   cursor = cursor + 1
   match pi_param_events(tokens, offsets, cursor, true) {
     pg_failed(error_8) => { return pg_failed(error_8) }
-    pg_passed(next_3, part_3) => {
+    pg_passed(next_3, part_3_encoded) => {
+      let part_3: bytes<pg_output_bytes_max> = bytes_of_hex(part_3_encoded)
       cursor = next_3
       if len(part_3) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part_3
@@ -652,7 +688,8 @@ fn pi_listing(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes
   }
   match pi_effect(tokens, offsets, cursor) {
     pg_failed(error_9) => { return pg_failed(error_9) }
-    pg_passed(next_4, part_4) => {
+    pg_passed(next_4, part_4_encoded) => {
+      let part_4: bytes<pg_output_bytes_max> = bytes_of_hex(part_4_encoded)
       cursor = next_4
       if len(part_4) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part_4
@@ -660,7 +697,8 @@ fn pi_listing(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes
   }
   match pi_optional_name(tokens, offsets, cursor, "paid", "the wallet that pays the call", false, 2) {
     pg_failed(error_10) => { return pg_failed(error_10) }
-    pg_passed(next_5, part_5) => {
+    pg_passed(next_5, part_5_encoded) => {
+      let part_5: bytes<pg_output_bytes_max> = bytes_of_hex(part_5_encoded)
       cursor = next_5
       if len(part_5) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part_5
@@ -669,7 +707,7 @@ fn pi_listing(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes
   let chunk_2 = pg_end(16)
   if len(chunk_2) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
   push out chunk_2
-  return pg_passed(cursor, out)
+  return pg_passed(cursor, hex_of(out))
 }
 
 fn pi_state(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, start: u64) -> pg_result {
@@ -694,11 +732,12 @@ fn pi_state(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_m
       let chunk_4 = pg_end(18)
       if len(chunk_4) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out chunk_4
-      return pg_passed(cursor, out)
+      return pg_passed(cursor, hex_of(out))
     }
     match pi_param(tokens, offsets, cursor, "a state field name") {
       pg_failed(error_2) => { return pg_failed(error_2) }
-      pg_passed(next, part) => {
+      pg_passed(next, part_encoded) => {
+        let part: bytes<pg_output_bytes_max> = bytes_of_hex(part_encoded)
         cursor = pi_progress(cursor, next)
         if len(part) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
         push out part
@@ -717,7 +756,8 @@ fn pi_function(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_byte
   cursor = cursor + 1
   match pi_name(tokens, offsets, cursor, "a fn name", 0) {
     pg_failed(error) => { return pg_failed(error) }
-    pg_passed(next, part) => {
+    pg_passed(next, part_encoded) => {
+      let part: bytes<pg_output_bytes_max> = bytes_of_hex(part_encoded)
       cursor = next
       if len(part) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part
@@ -725,7 +765,8 @@ fn pi_function(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_byte
   }
   match pi_param_events(tokens, offsets, cursor, false) {
     pg_failed(error_2) => { return pg_failed(error_2) }
-    pg_passed(next_2, part_2) => {
+    pg_passed(next_2, part_2_encoded) => {
+      let part_2: bytes<pg_output_bytes_max> = bytes_of_hex(part_2_encoded)
       cursor = next_2
       if len(part_2) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part_2
@@ -733,7 +774,8 @@ fn pi_function(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_byte
   }
   match pi_optional_type(tokens, offsets, cursor, "->", true) {
     pg_failed(error_3) => { return pg_failed(error_3) }
-    pg_passed(next_3, part_3) => {
+    pg_passed(next_3, part_3_encoded) => {
+      let part_3: bytes<pg_output_bytes_max> = bytes_of_hex(part_3_encoded)
       cursor = next_3
       if len(part_3) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part_3
@@ -741,7 +783,8 @@ fn pi_function(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_byte
   }
   match pg_block(tokens, offsets, cursor, 0) {
     pg_failed(error_4) => { return pg_failed(error_4) }
-    pg_passed(next_4, part_4) => {
+    pg_passed(next_4, part_4_encoded) => {
+      let part_4: bytes<pg_output_bytes_max> = bytes_of_hex(part_4_encoded)
       cursor = next_4
       if len(part_4) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part_4
@@ -750,7 +793,7 @@ fn pi_function(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_byte
   let chunk_2 = pg_end(20)
   if len(chunk_2) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
   push out chunk_2
-  return pg_passed(cursor, out)
+  return pg_passed(cursor, hex_of(out))
 }
 
 fn pi_spawn(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, start: u64) -> pg_result {
@@ -762,7 +805,8 @@ fn pi_spawn(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_m
   cursor = cursor + 1
   match pi_name(tokens, offsets, cursor, "a spawn tool name", 0) {
     pg_failed(error) => { return pg_failed(error) }
-    pg_passed(next, part) => {
+    pg_passed(next, part_encoded) => {
+      let part: bytes<pg_output_bytes_max> = bytes_of_hex(part_encoded)
       cursor = next
       if len(part) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part
@@ -773,7 +817,8 @@ fn pi_spawn(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_m
   cursor = cursor + 1
   match pi_name(tokens, offsets, cursor, "the handler the child session runs", 0) {
     pg_failed(error_3) => { return pg_failed(error_3) }
-    pg_passed(next_2, part_2) => {
+    pg_passed(next_2, part_2_encoded) => {
+      let part_2: bytes<pg_output_bytes_max> = bytes_of_hex(part_2_encoded)
       cursor = next_2
       if len(part_2) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part_2
@@ -784,7 +829,8 @@ fn pi_spawn(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_m
   cursor = cursor + 1
   match pi_name(tokens, offsets, cursor, "the child harness's file, as text", 2) {
     pg_failed(error_5) => { return pg_failed(error_5) }
-    pg_passed(next_3, part_3) => {
+    pg_passed(next_3, part_3_encoded) => {
+      let part_3: bytes<pg_output_bytes_max> = bytes_of_hex(part_3_encoded)
       cursor = next_3
       if len(part_3) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part_3
@@ -792,7 +838,8 @@ fn pi_spawn(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_m
   }
   match pi_optional_name(tokens, offsets, cursor, "sessions", "the most sessions one spawn starts", true, 1) {
     pg_failed(error_6) => { return pg_failed(error_6) }
-    pg_passed(next_4, part_4) => {
+    pg_passed(next_4, part_4_encoded) => {
+      let part_4: bytes<pg_output_bytes_max> = bytes_of_hex(part_4_encoded)
       cursor = next_4
       if len(part_4) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part_4
@@ -801,7 +848,7 @@ fn pi_spawn(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_m
   let chunk_2 = pg_end(24)
   if len(chunk_2) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
   push out chunk_2
-  return pg_passed(cursor, out)
+  return pg_passed(cursor, hex_of(out))
 }
 
 fn pi_fork(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, start: u64) -> pg_result {
@@ -813,7 +860,8 @@ fn pi_fork(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_ma
   cursor = cursor + 1
   match pi_name(tokens, offsets, cursor, "a fork tool name", 0) {
     pg_failed(error) => { return pg_failed(error) }
-    pg_passed(next, part) => {
+    pg_passed(next, part_encoded) => {
+      let part: bytes<pg_output_bytes_max> = bytes_of_hex(part_encoded)
       cursor = next
       if len(part) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part
@@ -824,7 +872,8 @@ fn pi_fork(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_ma
   cursor = cursor + 1
   match pi_name(tokens, offsets, cursor, "'latest' or 'turn', the boundary a fork starts from", 0) {
     pg_failed(error_3) => { return pg_failed(error_3) }
-    pg_passed(next_2, part_2) => {
+    pg_passed(next_2, part_2_encoded) => {
+      let part_2: bytes<pg_output_bytes_max> = bytes_of_hex(part_2_encoded)
       cursor = next_2
       if len(part_2) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part_2
@@ -833,17 +882,19 @@ fn pi_fork(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_ma
   let chunk_2 = pg_end(25)
   if len(chunk_2) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
   push out chunk_2
-  return pg_passed(cursor, out)
+  return pg_passed(cursor, hex_of(out))
 }
 
-type pi_code_part = pi_code_failed(text) | pi_code_tools(u64, bytes<pg_output_bytes_max>) | pi_code_field(u64, bytes<pg_output_bytes_max>) | pi_code_interrupts(u64, bytes<pg_output_bytes_max>)
+type pi_code_part = pi_code_failed(text) | pi_code_tools(u64, text) | pi_code_field(u64, text) | pi_code_interrupts(u64, text)
 
 fn pi_code_entry(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, start: u64, code_name: u64) -> pi_code_part {
   var cursor = start
   if pg_is_word(tokens, offsets, cursor, "interruptible") {
     match pi_interrupts(tokens, offsets, cursor) {
       pg_failed(error) => { return pi_code_failed(error) }
-      pg_passed(next, part) => { return pi_code_interrupts(next, part) }
+      pg_passed(next, part_encoded) => {
+        let part: bytes<pg_output_bytes_max> = bytes_of_hex(part_encoded)
+        return pi_code_interrupts(next, hex_of(part)) }
     }
   }
   let key = cursor
@@ -854,7 +905,9 @@ fn pi_code_entry(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_by
   if pg_is_word(tokens, offsets, key, "tools") {
     match pi_names(tokens, offsets, cursor, "a nested tool name") {
       pg_failed(error_3) => { return pi_code_failed(error_3) }
-      pg_passed(next_2, part_2) => { return pi_code_tools(next_2, part_2) }
+      pg_passed(next_2, part_2_encoded) => {
+        let part_2: bytes<pg_output_bytes_max> = bytes_of_hex(part_2_encoded)
+        return pi_code_tools(next_2, hex_of(part_2)) }
     }
   }
   let key_text = pg_name_text(tokens, offsets, key)
@@ -865,7 +918,7 @@ fn pi_code_entry(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_by
   push out pg_name(key)
   push out pg_name(cursor)
   push out pg_end(30)
-  return pi_code_field(cursor + 1, out)
+  return pi_code_field(cursor + 1, hex_of(out))
 }
 
 fn pi_code_finish(cursor: u64, code_name: u64, tools: bytes<pg_output_bytes_max>, fields: bytes<pg_output_bytes_max>, interrupts: bytes<pg_output_bytes_max>) -> pg_result {
@@ -883,7 +936,7 @@ fn pi_code_finish(cursor: u64, code_name: u64, tools: bytes<pg_output_bytes_max>
   push out pg_vec_end()
   push out interrupts
   push out pg_end(14)
-  return pg_passed(cursor, out)
+  return pg_passed(cursor, hex_of(out))
 }
 
 fn pi_code(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, start: u64) -> pg_result {
@@ -907,19 +960,23 @@ fn pi_code(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_ma
     if pg_kind(tokens, offsets, cursor) == 5 { return pg_failed(pg_error(tokens, offsets, open, "code block is not closed before the end of the file")) }
     match pi_code_entry(tokens, offsets, cursor, code_name) {
       pi_code_failed(error_3) => { return pg_failed(error_3) }
-      pi_code_tools(next, part) => {
+      pi_code_tools(next, part_encoded) => {
+        let part: bytes<pg_output_bytes_max> = bytes_of_hex(part_encoded)
         cursor = pi_progress(cursor, next)
         let checked = pi_assert(len(part) >= 2 * pg_event_bytes, len(part))
         let unwrapped = slice(part, pg_event_bytes, checked - pg_event_bytes)
         if len(unwrapped) > pg_output_bytes_max - len(tools) { return pg_failed("bound pg_output_bytes_max") }
         push tools unwrapped
       }
-      pi_code_field(next_2, part_2) => {
+      pi_code_field(next_2, part_2_encoded) => {
+        let part_2: bytes<pg_output_bytes_max> = bytes_of_hex(part_2_encoded)
         cursor = pi_progress(cursor, next_2)
         if len(part_2) > pg_output_bytes_max - len(fields) { return pg_failed("bound pg_output_bytes_max") }
         push fields part_2
       }
-      pi_code_interrupts(next_3, part_3) => { cursor = pi_progress(cursor, next_3) interrupts = part_3 }
+      pi_code_interrupts(next_3, part_3_encoded) => {
+        let part_3: bytes<pg_output_bytes_max> = bytes_of_hex(part_3_encoded)
+        cursor = pi_progress(cursor, next_3) interrupts = part_3 }
     }
   }
   return pg_failed("bound pg_tokens_max")
@@ -934,7 +991,8 @@ fn pi_model(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_m
   cursor = cursor + 1
   match pi_name(tokens, offsets, cursor, "a model name", 0) {
     pg_failed(error) => { return pg_failed(error) }
-    pg_passed(next, part) => {
+    pg_passed(next, part_encoded) => {
+      let part: bytes<pg_output_bytes_max> = bytes_of_hex(part_encoded)
       cursor = next
       if len(part) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part
@@ -945,7 +1003,8 @@ fn pi_model(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_m
   cursor = cursor + 1
   match pi_name(tokens, offsets, cursor, "the calls in one model reply", 1) {
     pg_failed(error_3) => { return pg_failed(error_3) }
-    pg_passed(next_2, part_2) => {
+    pg_passed(next_2, part_2_encoded) => {
+      let part_2: bytes<pg_output_bytes_max> = bytes_of_hex(part_2_encoded)
       cursor = next_2
       if len(part_2) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part_2
@@ -953,7 +1012,8 @@ fn pi_model(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_m
   }
   match pi_optional_name(tokens, offsets, cursor, "reply", "the model's reply type", false, 0) {
     pg_failed(error_4) => { return pg_failed(error_4) }
-    pg_passed(next_3, part_3) => {
+    pg_passed(next_3, part_3_encoded) => {
+      let part_3: bytes<pg_output_bytes_max> = bytes_of_hex(part_3_encoded)
       cursor = next_3
       if len(part_3) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part_3
@@ -963,7 +1023,8 @@ fn pi_model(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_m
   var window: bytes<pg_output_bytes_max> = []
   match pi_optional_name(tokens, offsets, cursor, "window", "the model's context window in tokens", true, 0) {
     pg_failed(error_5) => { return pg_failed(error_5) }
-    pg_passed(next_4, part_4) => {
+    pg_passed(next_4, part_4_encoded) => {
+      let part_4: bytes<pg_output_bytes_max> = bytes_of_hex(part_4_encoded)
       cursor = next_4
       if len(part_4) > pg_output_bytes_max - len(window) { return pg_failed("bound pg_output_bytes_max") }
       push window part_4
@@ -979,7 +1040,8 @@ fn pi_model_modes(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_b
     cursor = cursor + 1
     match pi_names(tokens, offsets, cursor, "a model call mode") {
       pg_failed(error) => { return pg_failed(error) }
-      pg_passed(next, part) => {
+      pg_passed(next, part_encoded) => {
+        let part: bytes<pg_output_bytes_max> = bytes_of_hex(part_encoded)
         cursor = next
         if len(part) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
         push out part
@@ -1003,7 +1065,8 @@ fn pi_model_settings(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_token
     cursor = cursor + 1
     match pi_param_events(tokens, offsets, cursor, true) {
       pg_failed(error) => { return pg_failed(error) }
-      pg_passed(next, part) => {
+      pg_passed(next, part_encoded) => {
+        let part: bytes<pg_output_bytes_max> = bytes_of_hex(part_encoded)
         cursor = next
         if len(part) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
         push out part
@@ -1028,7 +1091,8 @@ fn pi_model_settings(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_token
   push out chunk_5
   match pi_interrupts(tokens, offsets, cursor) {
     pg_failed(error_2) => { return pg_failed(error_2) }
-    pg_passed(next_2, part_2) => {
+    pg_passed(next_2, part_2_encoded) => {
+      let part_2: bytes<pg_output_bytes_max> = bytes_of_hex(part_2_encoded)
       cursor = next_2
       if len(part_2) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part_2
@@ -1036,7 +1100,8 @@ fn pi_model_settings(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_token
   }
   match pi_optional_name(tokens, offsets, cursor, "wire", "the wire a model speaks: anthropic or openai", false, 0) {
     pg_failed(error_3) => { return pg_failed(error_3) }
-    pg_passed(next_3, part_3) => {
+    pg_passed(next_3, part_3_encoded) => {
+      let part_3: bytes<pg_output_bytes_max> = bytes_of_hex(part_3_encoded)
       cursor = next_3
       if len(part_3) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part_3
@@ -1045,7 +1110,7 @@ fn pi_model_settings(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_token
   let chunk_6 = pg_end(17)
   if len(chunk_6) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
   push out chunk_6
-  return pg_passed(cursor, out)
+  return pg_passed(cursor, hex_of(out))
 }
 
 fn pi_hook(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, start: u64, kind: u64, at: u64, params: bytes<pg_output_bytes_max>) -> pg_result {
@@ -1062,7 +1127,8 @@ fn pi_hook(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_ma
   push out chunk_3
   match pg_block(tokens, offsets, cursor, 0) {
     pg_failed(error) => { return pg_failed(error) }
-    pg_passed(next, part) => {
+    pg_passed(next, part_encoded) => {
+      let part: bytes<pg_output_bytes_max> = bytes_of_hex(part_encoded)
       cursor = next
       if len(part) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part
@@ -1071,7 +1137,7 @@ fn pi_hook(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_ma
   let chunk_4 = pg_end(23)
   if len(chunk_4) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
   push out chunk_4
-  return pg_passed(cursor, out)
+  return pg_passed(cursor, hex_of(out))
 }
 
 fn pi_tool_hook(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, start: u64) -> pg_result {
@@ -1083,7 +1149,10 @@ fn pi_tool_hook(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_byt
   cursor = cursor + 1
   match pi_params(tokens, offsets, cursor, false) {
     pi_parameters_failed(error_2) => { return pg_failed(error_2) }
-    pi_parameters_passed(next, params, defaults) => { return pi_hook(tokens, offsets, next, kind, start, params) }
+    pi_parameters_passed(next, params_encoded, defaults_encoded) => {
+      let params: bytes<pg_output_bytes_max> = bytes_of_hex(params_encoded)
+      let defaults: bytes<pg_output_bytes_max> = bytes_of_hex(defaults_encoded)
+      return pi_hook(tokens, offsets, next, kind, start, params) }
   }
 }
 
@@ -1104,7 +1173,8 @@ fn pi_handler(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes
   cursor = cursor + 1
   match pg_type(tokens, offsets, cursor, 0) {
     pg_failed(error_2) => { return pg_failed(error_2) }
-    pg_passed(next, part) => {
+    pg_passed(next, part_encoded) => {
+      let part: bytes<pg_output_bytes_max> = bytes_of_hex(part_encoded)
       cursor = next
       if len(part) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part
@@ -1119,7 +1189,8 @@ fn pi_handler(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes
     cursor = cursor + 1
     match pg_expr(tokens, offsets, cursor, 0) {
       pg_failed(error_3) => { return pg_failed(error_3) }
-      pg_passed(next_2, part_2) => {
+      pg_passed(next_2, part_2_encoded) => {
+        let part_2: bytes<pg_output_bytes_max> = bytes_of_hex(part_2_encoded)
         cursor = next_2
         if len(part_2) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
         push out part_2
@@ -1128,7 +1199,8 @@ fn pi_handler(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes
   }
   match pg_block(tokens, offsets, cursor, 0) {
     pg_failed(error_4) => { return pg_failed(error_4) }
-    pg_passed(next_3, part_3) => {
+    pg_passed(next_3, part_3_encoded) => {
+      let part_3: bytes<pg_output_bytes_max> = bytes_of_hex(part_3_encoded)
       cursor = next_3
       if len(part_3) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part_3
@@ -1150,7 +1222,7 @@ fn pi_handler(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes
   let chunk_8 = pg_end(21)
   if len(chunk_8) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
   push out chunk_8
-  return pg_passed(cursor, out)
+  return pg_passed(cursor, hex_of(out))
 }
 
 fn pi_handler_params(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, start: u64, name: bytes<pg_output_bytes_max>, ends_session: bool, side: bool) -> pg_result {
@@ -1158,7 +1230,10 @@ fn pi_handler_params(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_token
   push idle pg_option(false)
   match pi_params(tokens, offsets, start, false) {
     pi_parameters_failed(error) => { return pg_failed(error) }
-    pi_parameters_passed(next, params, defaults) => { return pi_handler(tokens, offsets, next, name, params, ends_session, side, idle) }
+    pi_parameters_passed(next, params_encoded, defaults_encoded) => {
+      let params: bytes<pg_output_bytes_max> = bytes_of_hex(params_encoded)
+      let defaults: bytes<pg_output_bytes_max> = bytes_of_hex(defaults_encoded)
+      return pi_handler(tokens, offsets, next, name, params, ends_session, side, idle) }
   }
 }
 
@@ -1172,7 +1247,8 @@ fn pi_idle_tail(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_byt
   cursor = cursor + 1
   match pi_name(tokens, offsets, cursor, "the state field that holds the idle turn's due time", 0) {
     pg_failed(error_2) => { return pg_failed(error_2) }
-    pg_passed(next, part) => {
+    pg_passed(next, part_encoded) => {
+      let part: bytes<pg_output_bytes_max> = bytes_of_hex(part_encoded)
       cursor = next
       if len(part) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part
@@ -1183,7 +1259,8 @@ fn pi_idle_tail(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_byt
   cursor = cursor + 1
   match pi_name(tokens, offsets, cursor, "the idle turns after each other turn", 1) {
     pg_failed(error_4) => { return pg_failed(error_4) }
-    pg_passed(next_2, part_2) => {
+    pg_passed(next_2, part_2_encoded) => {
+      let part_2: bytes<pg_output_bytes_max> = bytes_of_hex(part_2_encoded)
       cursor = next_2
       if len(part_2) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part_2
@@ -1204,7 +1281,10 @@ fn pi_idle(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_ma
   cursor = cursor + 1
   match pi_params(tokens, offsets, cursor, false) {
     pi_parameters_failed(error_2) => { return pg_failed(error_2) }
-    pi_parameters_passed(next, params, defaults) => { return pi_idle_tail(tokens, offsets, next, name, params) }
+    pi_parameters_passed(next, params_encoded, defaults_encoded) => {
+      let params: bytes<pg_output_bytes_max> = bytes_of_hex(params_encoded)
+      let defaults: bytes<pg_output_bytes_max> = bytes_of_hex(defaults_encoded)
+      return pi_idle_tail(tokens, offsets, next, name, params) }
   }
 }
 
@@ -1227,7 +1307,10 @@ fn pi_lifecycle(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_byt
   if pg_is_symbol(tokens, offsets, cursor, "(") {
     match pi_params(tokens, offsets, cursor, false) {
       pi_parameters_failed(error) => { return pg_failed(error) }
-      pi_parameters_passed(next, params, defaults) => { return pi_hook(tokens, offsets, next, kind, start, params) }
+      pi_parameters_passed(next, params_encoded, defaults_encoded) => {
+        let params: bytes<pg_output_bytes_max> = bytes_of_hex(params_encoded)
+        let defaults: bytes<pg_output_bytes_max> = bytes_of_hex(defaults_encoded)
+        return pi_hook(tokens, offsets, next, kind, start, params) }
     }
   }
   var params_2: bytes<pg_output_bytes_max> = []
@@ -1239,7 +1322,9 @@ fn pi_lifecycle(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_byt
 fn pi_forked(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, start: u64) -> pg_result {
   match pi_params(tokens, offsets, start + 1, false) {
     pi_parameters_failed(error) => { return pg_failed(error) }
-    pi_parameters_passed(next, params, defaults) => {
+    pi_parameters_passed(next, params_encoded, defaults_encoded) => {
+      let params: bytes<pg_output_bytes_max> = bytes_of_hex(params_encoded)
+      let defaults: bytes<pg_output_bytes_max> = bytes_of_hex(defaults_encoded)
       if pg_is_symbol(tokens, offsets, next, "->") {
         var name: bytes<pg_output_bytes_max> = []
         push name pg_name(start)
@@ -1270,7 +1355,8 @@ fn pi_event(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_m
   if bounded {
     match pi_name(tokens, offsets, cursor, "the events one turn records", 1) {
       pg_failed(error) => { return pg_failed(error) }
-      pg_passed(next, part) => {
+      pg_passed(next, part_encoded) => {
+        let part: bytes<pg_output_bytes_max> = bytes_of_hex(part_encoded)
         cursor = next
         if len(part) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
         push out part
@@ -1280,7 +1366,7 @@ fn pi_event(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_m
   let chunk_5 = pg_end(22)
   if len(chunk_5) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
   push out chunk_5
-  return pg_passed(cursor, out)
+  return pg_passed(cursor, hex_of(out))
 }
 
 fn pi_on_named(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, start: u64) -> pg_result {
@@ -1297,7 +1383,9 @@ fn pi_on_named(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_byte
   }
   match pi_params(tokens, offsets, cursor, false) {
     pi_parameters_failed(error_2) => { return pg_failed(error_2) }
-    pi_parameters_passed(next, params_2, defaults) => {
+    pi_parameters_passed(next, params_2_encoded, defaults_encoded) => {
+      let params_2: bytes<pg_output_bytes_max> = bytes_of_hex(params_2_encoded)
+      let defaults: bytes<pg_output_bytes_max> = bytes_of_hex(defaults_encoded)
       if pg_is_symbol(tokens, offsets, next, "->") {
         var idle: bytes<pg_output_bytes_max> = []
         push idle pg_option(false)
@@ -1362,7 +1450,8 @@ fn pg_program(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes
   cursor = cursor + 1
   match pi_name(tokens, offsets, cursor, "the harness name", 0) {
     pg_failed(error_2) => { return pg_failed(error_2) }
-    pg_passed(next, part) => {
+    pg_passed(next, part_encoded) => {
+      let part: bytes<pg_output_bytes_max> = bytes_of_hex(part_encoded)
       cursor = pi_progress(cursor, next)
       if len(part) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out part
@@ -1379,11 +1468,12 @@ fn pg_program(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes
       let chunk_3 = pg_end(1)
       if len(chunk_3) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
       push out chunk_3
-      return pg_passed(cursor, out)
+      return pg_passed(cursor, hex_of(out))
     }
     match pi_item(tokens, offsets, cursor) {
       pg_failed(error_3) => { return pg_failed(error_3) }
-      pg_passed(next_2, part_2) => {
+      pg_passed(next_2, part_2_encoded) => {
+        let part_2: bytes<pg_output_bytes_max> = bytes_of_hex(part_2_encoded)
         cursor = pi_progress(cursor, next_2)
         if len(part_2) > pg_output_bytes_max - len(out) { return pg_failed("bound pg_output_bytes_max") }
         push out part_2
