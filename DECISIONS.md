@@ -841,6 +841,24 @@ The three changed host-source modules total 1563 lines before and 1374 after, in
 
 The proposed native-config-only HL projection was rejected before implementation: only 35 physical Rust lines could be removed, and its required generator/type/include glue would erase the gain. The larger native patch/Unicode policy remains handwritten and explicitly retained. A later port needs a positive complete code-count result plus production-path semantic and resource parity, not a relabelled bootstrap or FFI.
 
+## 2026-11-28 HST — qualify the shared-host and local-check changes
+
+Harnesslang's fixed hosts execute compiled programs on native and JavaScript platforms. This entry records full local verification of the shared JavaScript host extraction and the `scripts/check.sh` worker-count validation. Exact source `e06c10f94f1a160c785954c7095a98d63056cdb3` passed with Rust 1.99.0:
+
+```sh
+RUSTUP_TOOLCHAIN=1.99.0 SHIPPY_REMOTE_BUILD=0 CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=2 CHECK_JOBS=2 scripts/ci.sh
+```
+
+The command disables remote compilation, requests offline Cargo dependency resolution, and limits build/check workers to two. The local suite ran its default seed sweeps: simulation 0..300, repeated execution 0..60, Wasm comparison 0..40, and native/platform comparison 0..10. Compiler/host differential checks, mutations, deployment fixtures, exhaustive checks and fuzz regressions passed. Claude and Codex harness recovery drills passed against local mock APIs, including process interruption without repeating external calls.
+
+The prover accepted all 29 supported programs on all five targets: native-jsonl, native-sqlite, server-postgres, Cloudflare and Vercel. Source-size ratchets, which reject growth beyond their recorded limits, also passed. The shared-host regression passed 184 platform-cases and caught six deliberately changed operations on each JavaScript platform, for 12 mutant-platform pairs. This was one complete deterministic qualification run, not a speed comparison or model-quality evaluation.
+
+The ratchet for physical lines across all tracked fixed-host files fell from 7573 to 7384. The shared operations are counted once in the repository, but included separately in each deployed platform bundle, so per-platform deployed source does not shrink. Counting every added regression and integration source file as retained code, the entire change from `b99f5cc56955d501ccbf54234d68ff9dc17ad000` adds 409 and deletes 416 non-Harnesslang source lines (`.rs`, `.mjs`, `.js`, `.sh`, `.py` and `.wat`): net reduction 7. The host-only reduction is 189 lines; added support code accounts for the difference.
+
+Compiler Rust stays at its prior 28094 lines. No compiler or execution-engine replacement is established. A complete compiler written in Harnesslang, and byte equality when that compiler builds its successor, remain future milestones. No paid model acceptance campaign ran during this qualification.
+
+The full-suite log SHA256 is `cfaab584c800fff2f16dae5db4e6d78bfb99a1d6d282ed9ff7b03307dfaf9871`. The log ends with successful check-driver, all-target prover, ratchet and full-suite results. The commit adding this entry changes only documentation; the executable source is the tested source above.
+
 ## 2026-11-28 HST — stage frontend and source-linked regression checks
 
 HL means Harnesslang, this project's language for agent harnesses. This candidate adds a source lexer and checks of the existing autoresearch and Codex examples. It builds on the fixed-host deduplication candidate `e06c10f94f1a160c785954c7095a98d63056cdb3`. That base's `scripts/ci.sh` run is unfinished; this work stays in a separate tree so its sources cannot change the running checks. Static shell/Python syntax checks passed here; integrated runtime qualification has not run. This entry does not record adoption on master.
