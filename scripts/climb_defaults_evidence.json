@@ -1,0 +1,1235 @@
+{
+  "proposal_stop_mutation_caught": true,
+  "lifecycle_records": [
+    {
+      "restore_failed": false,
+      "seed": 0,
+      "result": "candidate"
+    },
+    {
+      "restore_failed": false,
+      "seed": 1,
+      "result": "candidate"
+    },
+    {
+      "restore_failed": false,
+      "seed": 2,
+      "result": "candidate"
+    },
+    {
+      "restore_failed": true,
+      "seed": 0,
+      "result": "could not restore accepted revision: restore probe"
+    },
+    {
+      "restore_failed": true,
+      "seed": 1,
+      "result": "could not restore accepted revision: restore probe"
+    },
+    {
+      "restore_failed": true,
+      "seed": 2,
+      "result": "could not restore accepted revision: restore probe"
+    }
+  ],
+  "profile": "deterministic default gate fixture, not model acceptance",
+  "source_sha256": "3db7d8956bf7aeb6356c2981dcd67d1e30c24048677b7225c80383cca2667262",
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "runs": 39,
+  "compiled_and_replayed_runs": 49,
+  "gate_removal_mutations_caught": [
+    "failing",
+    "dst_failing",
+    "tigerstyle_failing"
+  ],
+  "records": [
+    {
+      "check": "failing",
+      "mode": "control",
+      "seed": 0,
+      "observed": [
+        "candidate",
+        "cycles",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              10,
+              5,
+              5,
+              5,
+              11,
+              11,
+              "kept",
+              "",
+              0
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "failing",
+      "mode": "control",
+      "seed": 1,
+      "observed": [
+        "candidate",
+        "cycles",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              10,
+              5,
+              5,
+              5,
+              11,
+              11,
+              "kept",
+              "",
+              0
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "failing",
+      "mode": "control",
+      "seed": 2,
+      "observed": [
+        "candidate",
+        "cycles",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              10,
+              5,
+              5,
+              5,
+              11,
+              11,
+              "kept",
+              "",
+              0
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "failing",
+      "mode": "positive",
+      "seed": 0,
+      "observed": [
+        "baseline",
+        "cycles",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              2,
+              0,
+              0,
+              0,
+              3,
+              3,
+              "gated",
+              "gate 1 (broken == 0)",
+              1
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "failing",
+      "mode": "positive",
+      "seed": 1,
+      "observed": [
+        "baseline",
+        "cycles",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              2,
+              0,
+              0,
+              0,
+              3,
+              3,
+              "gated",
+              "gate 1 (broken == 0)",
+              1
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "failing",
+      "mode": "positive",
+      "seed": 2,
+      "observed": [
+        "baseline",
+        "cycles",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              2,
+              0,
+              0,
+              0,
+              3,
+              3,
+              "gated",
+              "gate 1 (broken == 0)",
+              1
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "failing",
+      "mode": "missing",
+      "seed": 0,
+      "observed": [
+        "baseline",
+        "cycles",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              2,
+              0,
+              0,
+              0,
+              3,
+              3,
+              "failed",
+              "a candidate trial gave no score",
+              0
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "failing",
+      "mode": "missing",
+      "seed": 1,
+      "observed": [
+        "baseline",
+        "cycles",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              2,
+              0,
+              0,
+              0,
+              3,
+              3,
+              "failed",
+              "a candidate trial gave no score",
+              0
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "failing",
+      "mode": "missing",
+      "seed": 2,
+      "observed": [
+        "baseline",
+        "cycles",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              2,
+              0,
+              0,
+              0,
+              3,
+              3,
+              "failed",
+              "a candidate trial gave no score",
+              0
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "failing",
+      "mode": "maximum",
+      "seed": 0,
+      "observed": [
+        "baseline",
+        "cycles",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              2,
+              0,
+              0,
+              0,
+              3,
+              3,
+              "failed",
+              "broken over failing_max",
+              0
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "failing",
+      "mode": "maximum",
+      "seed": 1,
+      "observed": [
+        "baseline",
+        "cycles",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              2,
+              0,
+              0,
+              0,
+              3,
+              3,
+              "failed",
+              "broken over failing_max",
+              0
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "failing",
+      "mode": "maximum",
+      "seed": 2,
+      "observed": [
+        "baseline",
+        "cycles",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              2,
+              0,
+              0,
+              0,
+              3,
+              3,
+              "failed",
+              "broken over failing_max",
+              0
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "failing",
+      "mode": "baseline",
+      "seed": 0,
+      "observed": [
+        "baseline",
+        "breach",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              0,
+              0,
+              0,
+              0,
+              2,
+              2,
+              "failed",
+              "the baseline fails gate 1 (broken == 0)",
+              0
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "failing",
+      "mode": "baseline",
+      "seed": 1,
+      "observed": [
+        "baseline",
+        "breach",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              0,
+              0,
+              0,
+              0,
+              2,
+              2,
+              "failed",
+              "the baseline fails gate 1 (broken == 0)",
+              0
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "failing",
+      "mode": "baseline",
+      "seed": 2,
+      "observed": [
+        "baseline",
+        "breach",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              0,
+              0,
+              0,
+              0,
+              2,
+              2,
+              "failed",
+              "the baseline fails gate 1 (broken == 0)",
+              0
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "dst_failing",
+      "mode": "positive",
+      "seed": 0,
+      "observed": [
+        "baseline",
+        "cycles",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              2,
+              0,
+              0,
+              0,
+              3,
+              3,
+              "gated",
+              "gate 2 (dst_broken == 0)",
+              1
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "dst_failing",
+      "mode": "positive",
+      "seed": 1,
+      "observed": [
+        "baseline",
+        "cycles",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              2,
+              0,
+              0,
+              0,
+              3,
+              3,
+              "gated",
+              "gate 2 (dst_broken == 0)",
+              1
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "dst_failing",
+      "mode": "positive",
+      "seed": 2,
+      "observed": [
+        "baseline",
+        "cycles",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              2,
+              0,
+              0,
+              0,
+              3,
+              3,
+              "gated",
+              "gate 2 (dst_broken == 0)",
+              1
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "dst_failing",
+      "mode": "missing",
+      "seed": 0,
+      "observed": [
+        "baseline",
+        "cycles",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              2,
+              0,
+              0,
+              0,
+              3,
+              3,
+              "failed",
+              "a candidate trial gave no score",
+              0
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "dst_failing",
+      "mode": "missing",
+      "seed": 1,
+      "observed": [
+        "baseline",
+        "cycles",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              2,
+              0,
+              0,
+              0,
+              3,
+              3,
+              "failed",
+              "a candidate trial gave no score",
+              0
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "dst_failing",
+      "mode": "missing",
+      "seed": 2,
+      "observed": [
+        "baseline",
+        "cycles",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              2,
+              0,
+              0,
+              0,
+              3,
+              3,
+              "failed",
+              "a candidate trial gave no score",
+              0
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "dst_failing",
+      "mode": "maximum",
+      "seed": 0,
+      "observed": [
+        "baseline",
+        "cycles",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              2,
+              0,
+              0,
+              0,
+              3,
+              3,
+              "failed",
+              "dst_broken over failing_max",
+              0
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "dst_failing",
+      "mode": "maximum",
+      "seed": 1,
+      "observed": [
+        "baseline",
+        "cycles",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              2,
+              0,
+              0,
+              0,
+              3,
+              3,
+              "failed",
+              "dst_broken over failing_max",
+              0
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "dst_failing",
+      "mode": "maximum",
+      "seed": 2,
+      "observed": [
+        "baseline",
+        "cycles",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              2,
+              0,
+              0,
+              0,
+              3,
+              3,
+              "failed",
+              "dst_broken over failing_max",
+              0
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "dst_failing",
+      "mode": "baseline",
+      "seed": 0,
+      "observed": [
+        "baseline",
+        "breach",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              0,
+              0,
+              0,
+              0,
+              2,
+              2,
+              "failed",
+              "the baseline fails gate 2 (dst_broken == 0)",
+              0
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "dst_failing",
+      "mode": "baseline",
+      "seed": 1,
+      "observed": [
+        "baseline",
+        "breach",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              0,
+              0,
+              0,
+              0,
+              2,
+              2,
+              "failed",
+              "the baseline fails gate 2 (dst_broken == 0)",
+              0
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "dst_failing",
+      "mode": "baseline",
+      "seed": 2,
+      "observed": [
+        "baseline",
+        "breach",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              0,
+              0,
+              0,
+              0,
+              2,
+              2,
+              "failed",
+              "the baseline fails gate 2 (dst_broken == 0)",
+              0
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "tigerstyle_failing",
+      "mode": "positive",
+      "seed": 0,
+      "observed": [
+        "baseline",
+        "cycles",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              2,
+              0,
+              0,
+              0,
+              3,
+              3,
+              "gated",
+              "gate 3 (style_broken == 0)",
+              1
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "tigerstyle_failing",
+      "mode": "positive",
+      "seed": 1,
+      "observed": [
+        "baseline",
+        "cycles",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              2,
+              0,
+              0,
+              0,
+              3,
+              3,
+              "gated",
+              "gate 3 (style_broken == 0)",
+              1
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "tigerstyle_failing",
+      "mode": "positive",
+      "seed": 2,
+      "observed": [
+        "baseline",
+        "cycles",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              2,
+              0,
+              0,
+              0,
+              3,
+              3,
+              "gated",
+              "gate 3 (style_broken == 0)",
+              1
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "tigerstyle_failing",
+      "mode": "missing",
+      "seed": 0,
+      "observed": [
+        "baseline",
+        "cycles",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              2,
+              0,
+              0,
+              0,
+              3,
+              3,
+              "failed",
+              "a candidate trial gave no score",
+              0
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "tigerstyle_failing",
+      "mode": "missing",
+      "seed": 1,
+      "observed": [
+        "baseline",
+        "cycles",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              2,
+              0,
+              0,
+              0,
+              3,
+              3,
+              "failed",
+              "a candidate trial gave no score",
+              0
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "tigerstyle_failing",
+      "mode": "missing",
+      "seed": 2,
+      "observed": [
+        "baseline",
+        "cycles",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              2,
+              0,
+              0,
+              0,
+              3,
+              3,
+              "failed",
+              "a candidate trial gave no score",
+              0
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "tigerstyle_failing",
+      "mode": "maximum",
+      "seed": 0,
+      "observed": [
+        "baseline",
+        "cycles",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              2,
+              0,
+              0,
+              0,
+              3,
+              3,
+              "failed",
+              "style_broken over failing_max",
+              0
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "tigerstyle_failing",
+      "mode": "maximum",
+      "seed": 1,
+      "observed": [
+        "baseline",
+        "cycles",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              2,
+              0,
+              0,
+              0,
+              3,
+              3,
+              "failed",
+              "style_broken over failing_max",
+              0
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "tigerstyle_failing",
+      "mode": "maximum",
+      "seed": 2,
+      "observed": [
+        "baseline",
+        "cycles",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              2,
+              0,
+              0,
+              0,
+              3,
+              3,
+              "failed",
+              "style_broken over failing_max",
+              0
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "tigerstyle_failing",
+      "mode": "baseline",
+      "seed": 0,
+      "observed": [
+        "baseline",
+        "breach",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              0,
+              0,
+              0,
+              0,
+              2,
+              2,
+              "failed",
+              "the baseline fails gate 3 (style_broken == 0)",
+              0
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "tigerstyle_failing",
+      "mode": "baseline",
+      "seed": 1,
+      "observed": [
+        "baseline",
+        "breach",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              0,
+              0,
+              0,
+              0,
+              2,
+              2,
+              "failed",
+              "the baseline fails gate 3 (style_broken == 0)",
+              0
+            ]
+          }
+        ]
+      ]
+    },
+    {
+      "check": "tigerstyle_failing",
+      "mode": "baseline",
+      "seed": 2,
+      "observed": [
+        "baseline",
+        "breach",
+        [
+          {
+            "cycle": [
+              1,
+              1,
+              "probe",
+              "baseline",
+              "candidate",
+              0,
+              0,
+              0,
+              0,
+              2,
+              2,
+              "failed",
+              "the baseline fails gate 3 (style_broken == 0)",
+              0
+            ]
+          }
+        ]
+      ]
+    }
+  ],
+  "qualification": {
+    "base_source_sha": "b99f5cc56955d501ccbf54234d68ff9dc17ad000",
+    "date": "2026-11-28 HST",
+    "toolchain": "rustc 1.99.0 (b940084d7 2026-09-28)",
+    "build_commands": [
+      "RUSTUP_TOOLCHAIN=1.99.0 SHIPPY_REMOTE_BUILD=0 CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=2 cargo build --release --locked",
+      "RUSTUP_TOOLCHAIN=1.99.0 SHIPPY_REMOTE_BUILD=0 CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=2 cargo build --manifest-path hosts/native/Cargo.toml --release --locked --offline"
+    ],
+    "probe_command": "python3 -B scripts/climb_defaults.py --host hosts/native/target/release/hl-host --out output/climb-defaults-native-final-20261128",
+    "probe_compiler_execution": 49,
+    "probe_native_execution": 49,
+    "probe_native_replays": 49,
+    "proof_command": "target/release/hl prove examples/autoresearch.hl",
+    "source_hashes": {
+      "examples/autoresearch.hl": "3db7d8956bf7aeb6356c2981dcd67d1e30c24048677b7225c80383cca2667262",
+      "scripts/climb_defaults.py": "9c27759a88180f11d358b2cafd91c46bea20522f14a7327c6d85f12c9437d7ee"
+    },
+    "handwritten_lines": {
+      "before": {
+        "examples/autoresearch.hl": 107,
+        "scripts/climb_defaults.py": 0
+      },
+      "after": {
+        "examples/autoresearch.hl": 132,
+        "scripts/climb_defaults.py": 234
+      },
+      "rust_compiler_and_simulator_unchanged": true,
+      "bootstrap_ffi_oracles_vendor_unchanged": true
+    },
+    "limits": "Pure deterministic revision/model stubs test actual copied clauses and lifecycle branches; not real model, tool execution or acceptance-quality evidence. Finite deterministic fixtures; no timing or 95% confidence claim. Cost units are declared policy units, not dollars.",
+    "probe_repairs": [
+      "Generated pure helper parameters renamed to avoid global state names."
+    ],
+    "all_target_commands": [
+      "target/release/hl check --target TARGET examples/autoresearch.hl",
+      "target/release/hl emit --target TARGET examples/autoresearch.hl",
+      "target/release/hl sim --target TARGET --seeds 0..30 --strict --twice examples/autoresearch.hl"
+    ],
+    "targets": [
+      "native-jsonl",
+      "native-sqlite",
+      "server-postgres",
+      "cloudflare",
+      "vercel"
+    ],
+    "sim_summaries": {
+      "native-jsonl": "ok target=native-jsonl mutation=none seeds=0..30 (30 seeds, each twice, strict): turns=200 runs=842 crashes=642 power_losses=70 torn_writes=109 takeovers=0 fenced=0 dispatches=7951 unknown=293 events=10",
+      "native-sqlite": "ok target=native-sqlite mutation=none seeds=0..30 (30 seeds, each twice, strict): turns=200 runs=737 crashes=537 power_losses=0 torn_writes=0 takeovers=0 fenced=0 dispatches=7789 unknown=312 events=11",
+      "server-postgres": "ok target=server-postgres mutation=none seeds=0..30 (30 seeds, each twice, strict): turns=200 runs=631 crashes=407 power_losses=0 torn_writes=0 takeovers=44 fenced=24 dispatches=6712 unknown=232 events=12",
+      "cloudflare": "ok target=cloudflare mutation=none seeds=0..30 (30 seeds, each twice, strict): turns=200 runs=1246 crashes=1046 power_losses=0 torn_writes=0 takeovers=0 fenced=0 dispatches=13286 unknown=281 events=20",
+      "vercel": "ok target=vercel mutation=none seeds=0..30 (30 seeds, each twice, strict): turns=200 runs=1338 crashes=1138 power_losses=0 torn_writes=0 takeovers=0 fenced=0 dispatches=15116 unknown=245 events=25"
+    }
+  }
+}
