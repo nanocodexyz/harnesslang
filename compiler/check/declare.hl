@@ -1,0 +1,464 @@
+const cd_variant_bytes: u64 = 16
+const cd_field_bytes: u64 = 8
+const cd_header_bytes: u64 = 32
+const cd_sums_max: u64 = 131076
+const cd_ast_arena_header_bytes: u64 = 8
+const cd_ast_type_node_bytes: u64 = 21
+const cd_prefix_bytes_max: u64 = 7
+
+type cd_build = cd_build_failed(text) | cd_build_passed(text, text, text)
+
+fn cd_limits() -> u64 {
+  let sums = ex_expect(cd_sums_max == pg_tokens_max + ck_builtin_sums, cd_sums_max)
+  let variants = ex_expect(cd_variant_bytes == 4 * pg_word_bytes, sums)
+  let fields = ex_expect(cd_field_bytes == 2 * pg_word_bytes, variants)
+  let header = ex_expect(cd_header_bytes == 8 * pg_word_bytes, fields)
+  let arena = ex_expect(cd_ast_type_node_bytes == 1 + 5 * pg_word_bytes, header)
+  return ex_expect(cd_ast_arena_header_bytes == 2 * pg_word_bytes, arena)
+}
+
+fn cd_row(first: u64, second: u64, third: u64, fourth: u64) -> bytes<cd_variant_bytes> {
+  var out: bytes<cd_variant_bytes> = []
+  push out ex_out_word(first)
+  push out ex_out_word(second)
+  push out ex_out_word(third)
+  push out ex_out_word(fourth)
+  return out
+}
+
+fn cd_pair(first: u64, second: u64) -> bytes<cd_field_bytes> {
+  var out: bytes<cd_field_bytes> = []
+  push out ex_out_word(first)
+  push out ex_out_word(second)
+  return out
+}
+
+fn cd_text_type() -> bytes<ck_type_node_bytes> {
+  var out: bytes<ck_type_node_bytes> = []
+  push out ex_out_word(3)
+  push out ex_out_word(pg_absent)
+  push out ex_out_word(pg_absent)
+  push out ex_out_word(0)
+  push out ex_out_word(0)
+  return out
+}
+
+fn cd_starts(name: text, prefix: text) -> bool {
+  let raw: bytes<ex_source_bytes_max> = bytes_of(name)
+  let wanted: bytes<cd_prefix_bytes_max> = bytes_of(prefix)
+  if len(raw) < len(wanted) { return false }
+  var same = true
+  loop byte below cd_prefix_bytes_max while byte < len(wanted) {
+    if raw[byte] != wanted[byte] { same = false }
+  }
+  return same
+}
+
+fn cd_builtin_value(name: text) -> bool {
+  return name == "bytes_of" or name == "text_of" or name == "bytes_of_hex" or name == "hex_of" or name == "slice" or name == "dispatch" or name == "now" or name == "random" or name == "len" or name == "wait" or name == "hold" or name == "suspend" or name == "contains" or name == "before" or name == "after" or name == "trim" or name == "json_escape" or name == "truncate_middle" or name == "deny" or name == "allow" or name == "respond" or name == "join"
+}
+
+fn cd_reserved(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>) -> text {
+  let count = ex_expect(len(items) % pg_word_bytes == 0, len(items) / pg_word_bytes)
+  loop item below pg_tokens_max while item < count {
+    let at = ck_word(items, item * pg_word_bytes)
+    let kind = ck_first(events, at)
+    let checked_kind = ex_expect(kind == 11 or kind == 12, kind)
+    let named = ex_expect(ck_tag(events, at + pg_event_bytes) == 3, at + pg_event_bytes)
+    let token = ck_first(events, named)
+    let name = ck_name(tokens, offsets, token)
+    if cd_starts(name, "_climb_") {
+      var what = "constant"
+      if checked_kind == 12 { what = "type" }
+      return ck_error(tokens, offsets, token, what ++ " '" ++ name ++ "': names starting with '_' are reserved")
+    }
+  }
+  return ""
+}
+
+fn cd_claim(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, constants: bytes<pg_output_bytes_max>, token: u64) -> text {
+  let name = ck_name(tokens, offsets, token)
+  if cd_starts(name, "_") {
+    return ck_error(tokens, offsets, token, "constant '" ++ name ++ "': names starting with '_' are reserved")
+  }
+  if cd_builtin_value(name) {
+    return ck_error(tokens, offsets, token, "constant '" ++ name ++ "' has the name of a builtin")
+  }
+  let previous = ck_find_constant(tokens, offsets, constants, token)
+  if previous != pg_absent {
+    let previous_token = ck_word(constants, previous * ck_constant_bytes)
+    let position = pg_at(tokens, offsets, previous_token)
+    let line = ex_decimal(ex_word(tokens, position + 1))
+    let column = ex_decimal(ex_word(tokens, position + 1 + pg_word_bytes))
+    return ck_error(tokens, offsets, token, "'" ++ name ++ "' is already declared at " ++ line ++ ":" ++ column)
+  }
+  return ""
+}
+
+fn cd_constant_type(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, at: u64) -> text {
+  let arena = ex_expect(ck_tag(events, at) == 9, at + pg_event_bytes)
+  let count = ck_word(events, arena)
+  let root = ex_expect(ck_word(events, arena + pg_word_bytes) < count, ck_word(events, arena + pg_word_bytes))
+  let node = arena + cd_ast_arena_header_bytes + root * cd_ast_type_node_bytes
+  let kind = events[node]
+  if kind == 1 {
+    let name = pg_index_of(offsets, ck_word(events, node + 1 + 3 * pg_word_bytes))
+    if pg_is_word(tokens, offsets, name, "u64") { return "" }
+  }
+  let token = pg_index_of(offsets, ck_word(events, node + 1 + 2 * pg_word_bytes))
+  return ck_error(tokens, offsets, token, "constants are u64")
+}
+
+fn cd_constants(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>) -> ck_result {
+  var out: bytes<pg_output_bytes_max> = []
+  let count = len(items) / pg_word_bytes
+  loop item below pg_tokens_max while item < count {
+    let at = ck_word(items, item * pg_word_bytes)
+    if ck_first(events, at) == 11 {
+      let named = at + pg_event_bytes
+      let token = ck_first(events, named)
+      let claim = cd_claim(tokens, offsets, out, token)
+      if claim != "" { return ck_failed(claim) }
+      let typed = ck_next(events, named)
+      let type_error = cd_constant_type(tokens, offsets, events, typed)
+      if type_error != "" { return ck_failed(type_error) }
+      let valued = ck_next(events, typed)
+      let low = ex_expect(ck_tag(events, valued) == 7, ck_first(events, valued))
+      let high_at = ck_next(events, valued)
+      let high = ex_expect(ck_tag(events, high_at) == 7, ck_first(events, high_at))
+      if ck_constant_bytes > pg_output_bytes_max - len(out) { return ck_failed("bound check_constants_bytes_max") }
+      push out cd_row(token, low, high, 0)
+    }
+  }
+  return ck_passed(hex_of(out))
+}
+
+fn cd_builtin_type(name: text) -> bool {
+  return name == "u64" or name == "bool" or name == "text" or name == "list" or name == "known" or name == "maybe"
+}
+
+fn cd_sums(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>) -> ck_result {
+  var out: bytes<pg_output_bytes_max> = []
+  loop builtin below ck_builtin_sums { push out cd_pair(pg_absent, 0) }
+  let count = len(items) / pg_word_bytes
+  loop item below pg_tokens_max while item < count {
+    let at = ck_word(items, item * pg_word_bytes)
+    if ck_first(events, at) == 12 {
+      let token = ck_first(events, at + pg_event_bytes)
+      let name = ck_name(tokens, offsets, token)
+      let previous = ck_find_sum(tokens, offsets, out, token)
+      if cd_builtin_type(name) or previous != pg_absent {
+        return ck_failed(ck_error(tokens, offsets, token, "type '" ++ name ++ "' is already declared or builtin"))
+      }
+      let body = at + 2 * pg_event_bytes
+      let body_kind = ex_expect(ck_tag(events, body) == 1, ck_first(events, body))
+      let checked_kind = ex_expect(body_kind == 26 or body_kind == 27, body_kind)
+      var kind = 0
+      if checked_kind == 27 { kind = 1 }
+      if ck_sum_bytes > pg_output_bytes_max - len(out) { return ck_failed("bound check_sums_bytes_max") }
+      push out cd_pair(token, kind)
+    }
+  }
+  return ck_passed(hex_of(out))
+}
+
+fn cd_seen(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, seen: bytes<pg_output_bytes_max>, token: u64) -> bool {
+  let name = ck_name(tokens, offsets, token)
+  let count = len(seen) / pg_word_bytes
+  loop previous below pg_tokens_max while previous < count {
+    let earlier = ck_word(seen, previous * pg_word_bytes)
+    if ck_name(tokens, offsets, earlier) == name { return true }
+  }
+  return false
+}
+
+fn cd_fields(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, vector: u64, type_base: u64) -> cd_build {
+  var cursor = ex_expect(ck_tag(events, vector) == 5, vector + pg_event_bytes)
+  var fields: bytes<pg_output_bytes_max> = []
+  var types: bytes<pg_output_bytes_max> = []
+  loop field below pg_tokens_max while ck_tag(events, cursor) != 6 {
+    let size = ex_expect(ck_tag(events, cursor) == 9, ck_first(events, cursor))
+    let arena: bytes<pg_output_bytes_max> = slice(events, cursor + pg_event_bytes, cursor + pg_event_bytes + size)
+    match ck_resolve(tokens, offsets, constants, sums, arena) {
+      ck_failed(message) => { return cd_build_failed(message) }
+      ck_passed(encoded_nodes) => {
+        let nodes: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_nodes)
+        let node_count = ex_expect(len(nodes) % ck_type_node_bytes == 0, len(nodes) / ck_type_node_bytes)
+        if cd_field_bytes > pg_output_bytes_max - len(fields) { return cd_build_failed("bound check_fields_bytes_max") }
+        if len(nodes) > pg_output_bytes_max - len(types) { return cd_build_failed("bound check_types_bytes_max") }
+        push fields cd_pair(type_base + len(types) / ck_type_node_bytes, node_count)
+        push types nodes
+      }
+    }
+    cursor = ck_next(events, cursor)
+  }
+  if ck_tag(events, cursor) != 6 { return cd_build_failed("bound check_fields_max") }
+  return cd_build_passed("", hex_of(fields), hex_of(types))
+}
+
+fn cd_tagged(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, at: u64, sum_id: u64, field_base: u64, type_base: u64) -> cd_build {
+  let definition = ck_first(events, at + pg_event_bytes)
+  let vector = at + 3 * pg_event_bytes
+  var cursor = ex_expect(ck_tag(events, vector) == 5, vector + pg_event_bytes)
+  var seen: bytes<pg_output_bytes_max> = []
+  var variants: bytes<pg_output_bytes_max> = []
+  var fields: bytes<pg_output_bytes_max> = []
+  var types: bytes<pg_output_bytes_max> = []
+  loop variant below pg_tokens_max while ck_tag(events, cursor) != 6 {
+    let checked_variant = ex_expect(ck_tag(events, cursor) == 1, ck_first(events, cursor))
+    let named = ex_expect(checked_variant == 28, cursor + pg_event_bytes)
+    let token = ex_expect(ck_tag(events, named) == 3, ck_first(events, named))
+    if cd_seen(tokens, offsets, seen, token) {
+      return cd_build_failed(ck_error(tokens, offsets, token, "variant '" ++ ck_name(tokens, offsets, token) ++ "' appears twice in '" ++ ck_name(tokens, offsets, definition) ++ "'"))
+    }
+    if pg_word_bytes > pg_output_bytes_max - len(seen) { return cd_build_failed("bound check_seen_bytes_max") }
+    push seen ex_out_word(token)
+    match cd_fields(tokens, offsets, events, constants, sums, named + pg_event_bytes, type_base + len(types) / ck_type_node_bytes) {
+      cd_build_failed(message) => { return cd_build_failed(message) }
+      cd_build_passed(unused, encoded_fields, encoded_types) => {
+        let part_fields: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_fields)
+        let part_types: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_types)
+        if cd_variant_bytes > pg_output_bytes_max - len(variants) { return cd_build_failed("bound check_variants_bytes_max") }
+        if len(part_fields) > pg_output_bytes_max - len(fields) { return cd_build_failed("bound check_fields_bytes_max") }
+        if len(part_types) > pg_output_bytes_max - len(types) { return cd_build_failed("bound check_types_bytes_max") }
+        push variants cd_row(sum_id, token, field_base + len(fields) / cd_field_bytes, len(part_fields) / cd_field_bytes)
+        push fields part_fields
+        push types part_types
+      }
+    }
+    cursor = ck_skip(events, cursor)
+  }
+  if ck_tag(events, cursor) != 6 { return cd_build_failed("bound check_variants_max") }
+  return cd_build_passed(hex_of(variants), hex_of(fields), hex_of(types))
+}
+
+fn cd_values(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, at: u64, sum_id: u64, field_base: u64) -> cd_build {
+  let definition = ck_first(events, at + pg_event_bytes)
+  let vector = at + 3 * pg_event_bytes
+  var cursor = ex_expect(ck_tag(events, vector) == 5, vector + pg_event_bytes)
+  var seen: bytes<pg_output_bytes_max> = []
+  var variants: bytes<pg_output_bytes_max> = []
+  loop value below pg_tokens_max while ck_tag(events, cursor) != 6 {
+    let token = ex_expect(ck_tag(events, cursor) == 3, ck_first(events, cursor))
+    if cd_seen(tokens, offsets, seen, token) {
+      return cd_build_failed(ck_error(tokens, offsets, token, "value " ++ ck_quoted(ck_name(tokens, offsets, token)) ++ " appears twice in '" ++ ck_name(tokens, offsets, definition) ++ "'"))
+    }
+    if pg_word_bytes > pg_output_bytes_max - len(seen) { return cd_build_failed("bound check_seen_bytes_max") }
+    if cd_variant_bytes > pg_output_bytes_max - len(variants) { return cd_build_failed("bound check_variants_bytes_max") }
+    push seen ex_out_word(token)
+    push variants cd_row(sum_id, token, field_base, 0)
+    cursor = ck_next(events, cursor)
+  }
+  if ck_tag(events, cursor) != 6 { return cd_build_failed("bound check_values_max") }
+  return cd_build_passed(hex_of(variants), "", "")
+}
+
+fn cd_definition(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, at: u64, sum_id: u64, field_base: u64, type_base: u64) -> cd_build {
+  let kind = ck_first(events, at + 2 * pg_event_bytes)
+  if kind == 26 { return cd_tagged(tokens, offsets, events, constants, sums, at, sum_id, field_base, type_base) }
+  let checked_kind = ex_expect(kind == 27, kind)
+  return cd_values(tokens, offsets, events, at, sum_id, field_base)
+}
+
+fn cd_bodies(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>) -> cd_build {
+  var variants: bytes<pg_output_bytes_max> = []
+  var fields: bytes<pg_output_bytes_max> = []
+  var types: bytes<pg_output_bytes_max> = []
+  push variants cd_row(0, pg_absent, 0, 3)
+  loop field below ck_builtin_sums {
+    push fields cd_pair(field, 1)
+    push types cd_text_type()
+  }
+  var sum_id = ck_builtin_sums
+  let count = len(items) / pg_word_bytes
+  loop item below pg_tokens_max while item < count {
+    let at = ck_word(items, item * pg_word_bytes)
+    if ck_first(events, at) == 12 {
+      let checked_sum = ex_expect(sum_id < len(sums) / ck_sum_bytes, sum_id)
+      match cd_definition(tokens, offsets, events, constants, sums, at, checked_sum, len(fields) / cd_field_bytes, len(types) / ck_type_node_bytes) {
+        cd_build_failed(message) => { return cd_build_failed(message) }
+        cd_build_passed(encoded_variants, encoded_fields, encoded_types) => {
+          let part_variants: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_variants)
+          let part_fields: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_fields)
+          let part_types: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_types)
+          if len(part_variants) > pg_output_bytes_max - len(variants) { return cd_build_failed("bound check_variants_bytes_max") }
+          if len(part_fields) > pg_output_bytes_max - len(fields) { return cd_build_failed("bound check_fields_bytes_max") }
+          if len(part_types) > pg_output_bytes_max - len(types) { return cd_build_failed("bound check_types_bytes_max") }
+          push variants part_variants
+          push fields part_fields
+          push types part_types
+        }
+      }
+      sum_id = sum_id + 1
+    }
+  }
+  let checked_complete = ex_expect(sum_id == len(sums) / ck_sum_bytes, sum_id)
+  return cd_build_passed(hex_of(variants), hex_of(fields), hex_of(types))
+}
+
+fn cd_graph(sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, fields: bytes<pg_output_bytes_max>, types: bytes<pg_output_bytes_max>) -> cd_build {
+  var rows: bytes<pg_output_bytes_max> = []
+  var edges: bytes<pg_output_bytes_max> = []
+  var variant = 0
+  let sum_count = ex_expect(len(sums) / ck_sum_bytes <= cd_sums_max, len(sums) / ck_sum_bytes)
+  let variant_count = ex_expect(len(variants) / cd_variant_bytes <= pg_tokens_max, len(variants) / cd_variant_bytes)
+  let fields_count = ex_expect(len(fields) % cd_field_bytes == 0, len(fields) / cd_field_bytes)
+  var visited_sums = 0
+  loop sum_id below cd_sums_max while sum_id < sum_count {
+    let first = len(edges) / pg_word_bytes
+    var matching = true
+    loop visit below pg_tokens_max while variant < variant_count and matching {
+      let at = variant * cd_variant_bytes
+      if ck_word(variants, at) != sum_id { matching = false }
+      else {
+        let field_first = ex_expect(ck_word(variants, at + 2 * pg_word_bytes) <= fields_count, ck_word(variants, at + 2 * pg_word_bytes))
+        let field_count = ck_word(variants, at + 3 * pg_word_bytes)
+        let checked_field_bound = ex_expect(field_count <= pg_tokens_max, field_count)
+        let checked_field_range = ex_expect(field_count <= fields_count - field_first, field_count)
+        var visited_fields = 0
+        loop field below pg_tokens_max while field < checked_field_bound {
+          let field_at = (field_first + field) * cd_field_bytes
+          let node = ck_word(fields, field_at) * ck_type_node_bytes
+          let checked_count = ex_expect(ck_word(fields, field_at + pg_word_bytes) > 0, 0)
+          if ck_word(types, node) == 4 {
+            let target = ck_word(types, node + pg_word_bytes)
+            let checked_target = ex_expect(target < sum_count, target)
+            if pg_word_bytes > pg_output_bytes_max - len(edges) { return cd_build_failed("bound check_edges_bytes_max") }
+            push edges ex_out_word(checked_target)
+          }
+          visited_fields = visited_fields + 1
+        }
+        let checked_fields_complete = ex_expect(visited_fields == checked_field_range, visited_fields)
+        variant = variant + 1
+      }
+    }
+    let checked_variant_visit = ex_expect(not matching or variant == variant_count, variant)
+    if cd_field_bytes > pg_output_bytes_max - len(rows) { return cd_build_failed("bound check_graph_rows_bytes_max") }
+    push rows cd_pair(first, len(edges) / pg_word_bytes - first)
+    visited_sums = visited_sums + 1
+  }
+  let checked_sums_complete = ex_expect(visited_sums == sum_count, visited_sums)
+  let checked_variants = ex_expect(variant == variant_count, variant)
+  let checked_rows = ex_expect(len(rows) / cd_field_bytes == sum_count, sum_count)
+  return cd_build_passed(hex_of(rows), hex_of(edges), "")
+}
+
+fn cd_cycle_root(rows: bytes<pg_output_bytes_max>, edges: bytes<pg_output_bytes_max>, root: u64) -> u64 {
+  let count = len(rows) / cd_field_bytes
+  let checked_root = ex_expect(root < count, root)
+  var stack: bytes<pg_output_bytes_max> = []
+  var visited: bytes<pg_output_bytes_max> = []
+  loop sum_id below cd_sums_max while sum_id < count { push visited 0 }
+  let checked_flags = ex_expect(len(visited) == count, count)
+  push stack ex_out_word(checked_root)
+  loop visit below cd_sums_max while len(stack) > 0 {
+    let top = ex_expect(len(stack) >= pg_word_bytes, len(stack) - pg_word_bytes)
+    let current = ck_word(stack, top)
+    stack = slice(stack, 0, top)
+    let row = ex_expect(current < count, current * cd_field_bytes)
+    let first = ex_expect(ck_word(rows, row) <= len(edges) / pg_word_bytes, ck_word(rows, row))
+    let size = ck_word(rows, row + pg_word_bytes)
+    let checked_size = ex_expect(size <= pg_tokens_max, size)
+    let checked_range = ex_expect(size <= len(edges) / pg_word_bytes - first, size)
+    var visited_edges = 0
+    loop edge below pg_tokens_max while edge < checked_size {
+      let target = ck_word(edges, (first + edge) * pg_word_bytes)
+      let checked_target = ex_expect(target < checked_flags, target)
+      if checked_target == checked_root { return 1 }
+      if visited[checked_target] == 0 {
+        set visited[checked_target] = 1
+        if pg_word_bytes > pg_output_bytes_max - len(stack) { return 2 }
+        push stack ex_out_word(checked_target)
+      }
+      visited_edges = visited_edges + 1
+    }
+    let checked_edges_complete = ex_expect(visited_edges == checked_range, visited_edges)
+  }
+  if len(stack) != 0 { return 2 }
+  return 0
+}
+
+fn cd_acyclic(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, fields: bytes<pg_output_bytes_max>, types: bytes<pg_output_bytes_max>) -> text {
+  match cd_graph(sums, variants, fields, types) {
+    cd_build_failed(message) => { return message }
+    cd_build_passed(encoded_rows, encoded_edges, unused) => {
+      let rows: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_rows)
+      let edges: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_edges)
+      let count = len(sums) / ck_sum_bytes
+      loop root below cd_sums_max while root < count {
+        if root >= ck_builtin_sums {
+          let cycle = cd_cycle_root(rows, edges, root)
+          if cycle == 1 {
+            let token = ck_word(sums, root * ck_sum_bytes)
+            return ck_error(tokens, offsets, token, "type '" ++ ck_name(tokens, offsets, token) ++ "' contains itself, so its values have no bound")
+          }
+          if cycle == 2 { return "bound check_cycle_sum_visits_max" }
+        }
+      }
+    }
+  }
+  return ""
+}
+
+fn cd_projection(events: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, fields: bytes<pg_output_bytes_max>, types: bytes<pg_output_bytes_max>) -> ck_result {
+  let constant_count = ex_expect(len(constants) % ck_constant_bytes == 0, len(constants) / ck_constant_bytes)
+  let sum_count = ex_expect(len(sums) % ck_sum_bytes == 0, len(sums) / ck_sum_bytes)
+  let variant_count = ex_expect(len(variants) % cd_variant_bytes == 0, len(variants) / cd_variant_bytes)
+  let field_count = ex_expect(len(fields) % cd_field_bytes == 0, len(fields) / cd_field_bytes)
+  let type_count = ex_expect(len(types) % ck_type_node_bytes == 0, len(types) / ck_type_node_bytes)
+  let size = cd_header_bytes + len(constants) + len(sums) + len(variants) + len(fields) + len(types)
+  if size > pg_output_bytes_max { return ck_failed("bound check_projection_bytes_max") }
+  var out: bytes<pg_output_bytes_max> = []
+  push out 'D'
+  push out 'C'
+  push out 'L'
+  push out '1'
+  push out ex_out_word(1)
+  push out ex_out_word(ck_first(events, pg_event_bytes))
+  push out ex_out_word(constant_count)
+  push out ex_out_word(sum_count)
+  push out ex_out_word(variant_count)
+  push out ex_out_word(field_count)
+  push out ex_out_word(type_count)
+  let checked_header = ex_expect(len(out) == cd_header_bytes, len(out))
+  push out constants
+  push out sums
+  push out variants
+  push out fields
+  push out types
+  let checked_size = ex_expect(len(out) == size, len(out))
+  return ck_passed(hex_of(slice(out, 0, checked_size)))
+}
+
+fn cd_finish(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>) -> ck_result {
+  match cd_bodies(tokens, offsets, events, items, constants, sums) {
+    cd_build_failed(message) => { return ck_failed(message) }
+    cd_build_passed(encoded_variants, encoded_fields, encoded_types) => {
+      let variants: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_variants)
+      let fields: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_fields)
+      let types: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_types)
+      let cycle_error = cd_acyclic(tokens, offsets, sums, variants, fields, types)
+      if cycle_error != "" { return ck_failed(cycle_error) }
+      return cd_projection(events, constants, sums, variants, fields, types)
+    }
+  }
+}
+
+fn ck_declare(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>) -> ck_result {
+  let limits = cd_limits()
+  let reserved_error = cd_reserved(tokens, offsets, events, items)
+  if reserved_error != "" { return ck_failed(reserved_error) }
+  match cd_constants(tokens, offsets, events, items) {
+    ck_failed(message) => { return ck_failed(message) }
+    ck_passed(encoded_constants) => {
+      let constants: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_constants)
+      match cd_sums(tokens, offsets, events, items) {
+        ck_failed(sum_error) => { return ck_failed(sum_error) }
+        ck_passed(encoded_sums) => {
+          let sums: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_sums)
+          return cd_finish(tokens, offsets, events, items, constants, sums)
+        }
+      }
+    }
+  }
+}
