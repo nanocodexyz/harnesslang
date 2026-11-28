@@ -274,7 +274,7 @@ fn data(flat: bytes<flat_bytes_max>, start: u64) -> bytes<module_bytes_max> {
   return section(11, body)
 }
 
-fn module(flat: bytes<flat_bytes_max>) -> bytes<module_bytes_max> {
+fn encode_bytes(flat: bytes<flat_bytes_max>) -> bytes<module_bytes_max> {
   var out: bytes<module_bytes_max> = []
   push out 0
   push out 'a'
@@ -303,7 +303,7 @@ fn module(flat: bytes<flat_bytes_max>) -> bytes<module_bytes_max> {
 
 fn encode_hex(input: text) -> text {
   let flat: bytes<flat_bytes_max> = bytes_of_hex(input)
-  return hex_of(module(flat))
+  return hex_of(encode_bytes(flat))
 }
 
 on encode(input: text) -> text {

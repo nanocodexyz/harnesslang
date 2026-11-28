@@ -111,8 +111,11 @@ fn millis(duration: Duration) -> String {
     format!("{:.3} ms", duration.as_secs_f64() * 1000.0)
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+fn compiled(program: &str) -> Result<harnesslang::emit::wasm::encode::Module, String> {
+    let target = Target::parse("native-jsonl").expect("native-jsonl is a target");
+    let loaded = harnesslang::load::load(program)?;
+    let text = harnesslang::emit::wasm::emit_text(&loaded, target)?;
+    assemble::assemble_folded(&text, shake::Arms::Taken)
 }
 
 fn encode_once(encoder: &sim::Loaded, input: &Json, expected: &str) -> Result<Duration, String> {
@@ -149,11 +152,8 @@ fn paired(arguments: &[String]) -> Result<(), String> {
     if repeats < 3 {
         return Err("paired measurements require at least three repetitions".to_owned());
     }
-    let target = Target::parse("native-jsonl").expect("native-jsonl is a target");
-    let loaded = harnesslang::load::load(program)?;
-    let text = harnesslang::emit::wasm::emit_text(&loaded, target)?;
-    let module = assemble::assemble_folded(&text, shake::Arms::Taken)?;
-    let expected = hex(&module.encode());
+    let module = compiled(program)?;
+    let expected = flat::hex(&module.encode());
     let flat = flat::flatten(&module);
     let input = request("encode", vec![("input", Json::text(&flat::hex(&flat)))]);
     let load_encoder = |path: &str| {
@@ -194,8 +194,50 @@ fn paired(arguments: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+fn reference(arguments: &[String]) -> Result<(), String> {
+    let Some(mode) = arguments.get(1) else {
+        return Err("reference mode required".to_owned());
+    };
+    let [_, _, program, value] = arguments else {
+        return Err("usage: selfhost-bench --fixture <program.hl> <output-prefix> | --rust-batch <program.hl> <runs>".to_owned());
+    };
+    let module = compiled(program)?;
+    if mode == "--fixture" {
+        let flat = flat::flatten(&module);
+        let encoded = module.encode();
+        for (suffix, bytes) in [("flat", &flat), ("wasm", &encoded)] {
+            let path = format!("{value}.{suffix}");
+            std::fs::write(&path, bytes).map_err(|error| format!("{path}: {error}"))?;
+        }
+        println!("flat_bytes={},module_bytes={}", flat.len(), encoded.len());
+        return Ok(());
+    }
+    let runs: u32 = value.parse().map_err(|_| "runs must be u32")?;
+    if runs == 0 {
+        return Err("runs must be positive".to_owned());
+    }
+    let expected = module.encode();
+    let start = Instant::now();
+    for _ in 0..runs {
+        std::hint::black_box(module.encode());
+    }
+    let elapsed = start.elapsed();
+    if module.encode() != expected {
+        return Err("Rust encoder changed output".to_owned());
+    }
+    println!("runs,elapsed_ns,module_bytes");
+    println!("{runs},{},{}", elapsed.as_nanos(), expected.len());
+    Ok(())
+}
+
 fn main() -> Result<(), String> {
     let arguments: Vec<String> = std::env::args().collect();
+    if arguments
+        .get(1)
+        .is_some_and(|mode| matches!(mode.as_str(), "--fixture" | "--rust-batch"))
+    {
+        return reference(&arguments);
+    }
     if arguments
         .get(1)
         .is_some_and(|argument| argument == "--paired")
@@ -205,10 +247,7 @@ fn main() -> Result<(), String> {
     let [_, program, encoder_wasm] = arguments.as_slice() else {
         return Err("usage: selfhost-bench <program.hl> <encode.wasm>".to_owned());
     };
-    let target = Target::parse("native-jsonl").expect("native-jsonl is a target");
-    let loaded = harnesslang::load::load(program)?;
-    let text = harnesslang::emit::wasm::emit_text(&loaded, target)?;
-    let module = assemble::assemble_folded(&text, shake::Arms::Taken)?;
+    let module = compiled(program)?;
     let expected = module.encode();
     let flat_hex = flat::hex(&flat::flatten(&module));
 
@@ -240,7 +279,7 @@ fn main() -> Result<(), String> {
         native::run(&encoder, &mut store, &compile_request, &mut files).expect("compile runs");
         written = files.written;
     });
-    if written.as_deref() != Some(hex(&expected).as_str()) {
+    if written.as_deref() != Some(flat::hex(&expected).as_str()) {
         return Err("compile wrote other bytes than encode.rs".to_owned());
     }
 
