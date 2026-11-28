@@ -9,9 +9,11 @@ import sys
 
 sys.dont_write_bytecode = True
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-spec = importlib.util.spec_from_file_location("model_oracle_foundation", ROOT / "scripts/bootstrap-check-oracle.py")
+BASE_PATH = ROOT / "scripts/bootstrap-check-oracle.py"
+BASE_RAW = BASE_PATH.read_bytes()
+spec = importlib.util.spec_from_file_location("model_oracle_foundation", BASE_PATH)
 BASE = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(BASE)
+exec(compile(BASE_RAW, str(BASE_PATH), "exec"), BASE.__dict__)
 pin, verify, rust_sources = BASE.pin, BASE.verify, BASE.rust_sources
 CHECK, CLIMB, PROGRAM_ORACLE, RLIB = BASE.CHECK, BASE.CLIMB, BASE.PROGRAM_ORACLE, BASE.RLIB
 TEMPLATE = ROOT / "scripts/bootstrap-check-model-oracle.rs"
@@ -32,6 +34,8 @@ def source_paths():
 
 
 def generate(inputs):
+    if inputs[BASE_PATH] != BASE_RAW:
+        raise ValueError("consumed foundation oracle adapter changed")
     original, entities = BASE.generate(inputs)
     original = original.decode("utf8")
     check = inputs[CHECK].decode("utf8")
