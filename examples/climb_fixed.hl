@@ -1,0 +1,104 @@
+harness climb_fixed
+
+const positions_max: u64 = 16
+const cycles_max: u64 = 8
+const trials_max: u64 = 2
+const cost_max: u64 = 32
+const propose_cost_max: u64 = 1
+const trial_cost_max: u64 = 1
+const ledger_max: u64 = 8
+const latency_max: u64 = 1000
+const failing_max: u64 = 1
+const margin_units: u64 = 0
+const landscapes_max: u64 = 3
+
+type search_result = completed(text, climb_end, list<cycle, ledger_max>) | invalid(text)
+
+state {
+  config: text
+  ledger: list<cycle, ledger_max>
+  ended: climb_end
+  measurement: u64
+}
+
+fn coordinate(position: u64) -> text {
+  var out = ""
+  loop i below positions_max while i < position {
+    out = out ++ "x"
+  }
+  return out
+}
+
+fn landscape_latency(position: u64, trial: u64, landscape: u64) -> u64 {
+  if position == 2 { return 100 }
+  if position == 3 { return 120 }
+  if position == 4 {
+    if trial == 0 {
+      if landscape == 0 { return 130 }
+      if landscape == 1 { return 150 }
+      return 110
+    }
+    if landscape == 0 { return 30 }
+    if landscape == 1 { return 20 }
+    return 40
+  }
+  if position == 5 { return 10 }
+  if position == 6 {
+    if landscape == 0 { return 60 }
+    if landscape == 1 { return 95 }
+    return 65
+  }
+  if position == 7 { return 90 }
+  if position == 8 {
+    if landscape == 0 { return 50 }
+    if landscape == 1 { return 70 }
+    return 55
+  }
+  return 180 + position % positions_max
+}
+
+fn proposal(base: text, log: list<cycle, ledger_max>, exploration_every: u64, local_step: u64, jump_step: u64) -> text {
+  var step = local_step
+  let next = (len(base) % positions_max + step % positions_max) % positions_max
+  return coordinate(next)
+}
+
+fn measured_latency(subject: text, sample_index: u64, seed: u64) -> u64 {
+  return landscape_latency(len(subject), sample_index / 2, seed % landscapes_max)
+}
+
+fn failing(subject: text) -> u64 {
+  if len(subject) == 5 { return 1 }
+  return 0
+}
+
+fn next_measurement(sample_index: u64) -> u64 {
+  return (sample_index % (trials_max * 2) + 1) % (trials_max * 2)
+}
+
+on prompt(seed: u64, exploration_every: u64, local_step: u64, jump_step: u64) -> search_result {
+  if len(ledger) != 0 { return invalid("one search per session") }
+  if exploration_every > cycles_max { return invalid("exploration_every exceeds cycles_max") }
+  if local_step == 0 or local_step >= positions_max { return invalid("local_step outside position domain") }
+  if jump_step < local_step or jump_step >= positions_max { return invalid("jump_step outside local_step..positions_max") }
+  climb speed over config from coordinate(2) ledger ledger end ended
+    cycles cycles_max trials trials_max
+    cost cost_max propose propose_cost_max trial trial_cost_max
+    metric latency lower at most latency_max
+    metric broken lower at most failing_max
+    gate broken == 0
+    accept mean by margin_units
+  {
+    propose(base) {
+      measurement = 0
+      yield candidate(proposal(base, ledger, exploration_every, local_step, jump_step), "fixed step")
+      yield cost propose_cost_max
+    }
+    measure(subject) {
+      yield score(measured_latency(subject, measurement, seed), failing(subject))
+      measurement = next_measurement(measurement)
+      yield cost trial_cost_max
+    }
+  }
+  return completed(config, ended, ledger)
+}

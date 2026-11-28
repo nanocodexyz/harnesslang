@@ -1,0 +1,1503 @@
+{
+  "adoption_decision": {
+    "reason": "The declared default experiment does not beat the configured fixed-step control, which matches its final qualities with cost cap15 instead of28 spent units. This is a separate rejected experiment, not a production-default change.",
+    "status": "rejected-for-production-default"
+  },
+  "arms": {
+    "adaptive": [
+      {
+        "accepted": 3,
+        "end": "budget",
+        "evaluations": 6,
+        "final_position": 8,
+        "gated": 1,
+        "latency_mean": "50",
+        "ledger": [
+          {
+            "cycle": [
+              1,
+              1,
+              "adaptive step",
+              "xx",
+              "xxx",
+              200,
+              240,
+              0,
+              2,
+              5,
+              5,
+              "worse",
+              "mean latency does not beat the baseline's by more than margin_units",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              2,
+              2,
+              "adaptive step",
+              "xx",
+              "xxxx",
+              200,
+              160,
+              1,
+              2,
+              5,
+              10,
+              "kept",
+              "",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              3,
+              3,
+              "adaptive step",
+              "xxxx",
+              "xxxxx",
+              130,
+              0,
+              0,
+              0,
+              3,
+              13,
+              "gated",
+              "gate 1 (broken == 0)",
+              1
+            ]
+          },
+          {
+            "cycle": [
+              4,
+              4,
+              "adaptive step",
+              "xxxx",
+              "xxxxxx",
+              160,
+              120,
+              1,
+              2,
+              5,
+              18,
+              "kept",
+              "",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              5,
+              5,
+              "adaptive step",
+              "xxxxxx",
+              "xxxxxxx",
+              120,
+              180,
+              0,
+              2,
+              5,
+              23,
+              "worse",
+              "mean latency does not beat the baseline's by more than margin_units",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              6,
+              6,
+              "adaptive step",
+              "xxxxxx",
+              "xxxxxxxx",
+              120,
+              100,
+              2,
+              2,
+              5,
+              28,
+              "kept",
+              "",
+              0
+            ]
+          }
+        ],
+        "measurement_calls": 22,
+        "spent": 28
+      },
+      {
+        "accepted": 1,
+        "end": "budget",
+        "evaluations": 6,
+        "final_position": 4,
+        "gated": 1,
+        "latency_mean": "85",
+        "ledger": [
+          {
+            "cycle": [
+              1,
+              1,
+              "adaptive step",
+              "xx",
+              "xxx",
+              200,
+              240,
+              0,
+              2,
+              5,
+              5,
+              "worse",
+              "mean latency does not beat the baseline's by more than margin_units",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              2,
+              2,
+              "adaptive step",
+              "xx",
+              "xxxx",
+              200,
+              170,
+              1,
+              2,
+              5,
+              10,
+              "kept",
+              "",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              3,
+              3,
+              "adaptive step",
+              "xxxx",
+              "xxxxx",
+              150,
+              0,
+              0,
+              0,
+              3,
+              13,
+              "gated",
+              "gate 1 (broken == 0)",
+              1
+            ]
+          },
+          {
+            "cycle": [
+              4,
+              4,
+              "adaptive step",
+              "xxxx",
+              "xxxxxx",
+              170,
+              190,
+              1,
+              2,
+              5,
+              18,
+              "worse",
+              "mean latency does not beat the baseline's by more than margin_units",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              5,
+              5,
+              "adaptive step",
+              "xxxx",
+              "xxxxxx",
+              170,
+              190,
+              1,
+              2,
+              5,
+              23,
+              "worse",
+              "mean latency does not beat the baseline's by more than margin_units",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              6,
+              6,
+              "adaptive step",
+              "xxxx",
+              "xxxxxx",
+              170,
+              190,
+              1,
+              2,
+              5,
+              28,
+              "worse",
+              "mean latency does not beat the baseline's by more than margin_units",
+              0
+            ]
+          }
+        ],
+        "measurement_calls": 22,
+        "spent": 28
+      },
+      {
+        "accepted": 3,
+        "end": "budget",
+        "evaluations": 6,
+        "final_position": 8,
+        "gated": 1,
+        "latency_mean": "55",
+        "ledger": [
+          {
+            "cycle": [
+              1,
+              1,
+              "adaptive step",
+              "xx",
+              "xxx",
+              200,
+              240,
+              0,
+              2,
+              5,
+              5,
+              "worse",
+              "mean latency does not beat the baseline's by more than margin_units",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              2,
+              2,
+              "adaptive step",
+              "xx",
+              "xxxx",
+              200,
+              150,
+              1,
+              2,
+              5,
+              10,
+              "kept",
+              "",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              3,
+              3,
+              "adaptive step",
+              "xxxx",
+              "xxxxx",
+              110,
+              0,
+              0,
+              0,
+              3,
+              13,
+              "gated",
+              "gate 1 (broken == 0)",
+              1
+            ]
+          },
+          {
+            "cycle": [
+              4,
+              4,
+              "adaptive step",
+              "xxxx",
+              "xxxxxx",
+              150,
+              130,
+              1,
+              2,
+              5,
+              18,
+              "kept",
+              "",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              5,
+              5,
+              "adaptive step",
+              "xxxxxx",
+              "xxxxxxx",
+              130,
+              180,
+              0,
+              2,
+              5,
+              23,
+              "worse",
+              "mean latency does not beat the baseline's by more than margin_units",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              6,
+              6,
+              "adaptive step",
+              "xxxxxx",
+              "xxxxxxxx",
+              130,
+              110,
+              2,
+              2,
+              5,
+              28,
+              "kept",
+              "",
+              0
+            ]
+          }
+        ],
+        "measurement_calls": 22,
+        "spent": 28
+      }
+    ],
+    "fixed": [
+      {
+        "accepted": 0,
+        "end": "budget",
+        "evaluations": 6,
+        "final_position": 2,
+        "gated": 0,
+        "latency_mean": "100",
+        "ledger": [
+          {
+            "cycle": [
+              1,
+              1,
+              "fixed step",
+              "xx",
+              "xxx",
+              200,
+              240,
+              0,
+              2,
+              5,
+              5,
+              "worse",
+              "mean latency does not beat the baseline's by more than margin_units",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              2,
+              2,
+              "fixed step",
+              "xx",
+              "xxx",
+              200,
+              240,
+              0,
+              2,
+              5,
+              10,
+              "worse",
+              "mean latency does not beat the baseline's by more than margin_units",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              3,
+              3,
+              "fixed step",
+              "xx",
+              "xxx",
+              200,
+              240,
+              0,
+              2,
+              5,
+              15,
+              "worse",
+              "mean latency does not beat the baseline's by more than margin_units",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              4,
+              4,
+              "fixed step",
+              "xx",
+              "xxx",
+              200,
+              240,
+              0,
+              2,
+              5,
+              20,
+              "worse",
+              "mean latency does not beat the baseline's by more than margin_units",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              5,
+              5,
+              "fixed step",
+              "xx",
+              "xxx",
+              200,
+              240,
+              0,
+              2,
+              5,
+              25,
+              "worse",
+              "mean latency does not beat the baseline's by more than margin_units",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              6,
+              6,
+              "fixed step",
+              "xx",
+              "xxx",
+              200,
+              240,
+              0,
+              2,
+              5,
+              30,
+              "worse",
+              "mean latency does not beat the baseline's by more than margin_units",
+              0
+            ]
+          }
+        ],
+        "measurement_calls": 24,
+        "spent": 30
+      },
+      {
+        "accepted": 0,
+        "end": "budget",
+        "evaluations": 6,
+        "final_position": 2,
+        "gated": 0,
+        "latency_mean": "100",
+        "ledger": [
+          {
+            "cycle": [
+              1,
+              1,
+              "fixed step",
+              "xx",
+              "xxx",
+              200,
+              240,
+              0,
+              2,
+              5,
+              5,
+              "worse",
+              "mean latency does not beat the baseline's by more than margin_units",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              2,
+              2,
+              "fixed step",
+              "xx",
+              "xxx",
+              200,
+              240,
+              0,
+              2,
+              5,
+              10,
+              "worse",
+              "mean latency does not beat the baseline's by more than margin_units",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              3,
+              3,
+              "fixed step",
+              "xx",
+              "xxx",
+              200,
+              240,
+              0,
+              2,
+              5,
+              15,
+              "worse",
+              "mean latency does not beat the baseline's by more than margin_units",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              4,
+              4,
+              "fixed step",
+              "xx",
+              "xxx",
+              200,
+              240,
+              0,
+              2,
+              5,
+              20,
+              "worse",
+              "mean latency does not beat the baseline's by more than margin_units",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              5,
+              5,
+              "fixed step",
+              "xx",
+              "xxx",
+              200,
+              240,
+              0,
+              2,
+              5,
+              25,
+              "worse",
+              "mean latency does not beat the baseline's by more than margin_units",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              6,
+              6,
+              "fixed step",
+              "xx",
+              "xxx",
+              200,
+              240,
+              0,
+              2,
+              5,
+              30,
+              "worse",
+              "mean latency does not beat the baseline's by more than margin_units",
+              0
+            ]
+          }
+        ],
+        "measurement_calls": 24,
+        "spent": 30
+      },
+      {
+        "accepted": 0,
+        "end": "budget",
+        "evaluations": 6,
+        "final_position": 2,
+        "gated": 0,
+        "latency_mean": "100",
+        "ledger": [
+          {
+            "cycle": [
+              1,
+              1,
+              "fixed step",
+              "xx",
+              "xxx",
+              200,
+              240,
+              0,
+              2,
+              5,
+              5,
+              "worse",
+              "mean latency does not beat the baseline's by more than margin_units",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              2,
+              2,
+              "fixed step",
+              "xx",
+              "xxx",
+              200,
+              240,
+              0,
+              2,
+              5,
+              10,
+              "worse",
+              "mean latency does not beat the baseline's by more than margin_units",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              3,
+              3,
+              "fixed step",
+              "xx",
+              "xxx",
+              200,
+              240,
+              0,
+              2,
+              5,
+              15,
+              "worse",
+              "mean latency does not beat the baseline's by more than margin_units",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              4,
+              4,
+              "fixed step",
+              "xx",
+              "xxx",
+              200,
+              240,
+              0,
+              2,
+              5,
+              20,
+              "worse",
+              "mean latency does not beat the baseline's by more than margin_units",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              5,
+              5,
+              "fixed step",
+              "xx",
+              "xxx",
+              200,
+              240,
+              0,
+              2,
+              5,
+              25,
+              "worse",
+              "mean latency does not beat the baseline's by more than margin_units",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              6,
+              6,
+              "fixed step",
+              "xx",
+              "xxx",
+              200,
+              240,
+              0,
+              2,
+              5,
+              30,
+              "worse",
+              "mean latency does not beat the baseline's by more than margin_units",
+              0
+            ]
+          }
+        ],
+        "measurement_calls": 24,
+        "spent": 30
+      }
+    ]
+  },
+  "command": [
+    "/usr/bin/python3",
+    "scripts/climb_strategy.py",
+    "--allocated",
+    "--out",
+    "output/climb-strategy-native-20261128-v6",
+    "--json-out",
+    "output/climb-strategy-native-20261128-v6.json"
+  ],
+  "comparison_limit": "The default fixed local step is deliberately trapped by a local bump. A fixed strategy configured with the jump step reaches the same final qualities on all three default landscapes; adaptivity is not established as necessary or superior. All quality and cost values are synthetic units, not measured speedups.",
+  "configured_fixed_control": [
+    {
+      "accepted": 3,
+      "end": "budget",
+      "evaluations": 6,
+      "final_position": 8,
+      "gated": 0,
+      "latency_mean": "50",
+      "ledger": [
+        {
+          "cycle": [
+            1,
+            1,
+            "fixed step",
+            "xx",
+            "xxxx",
+            200,
+            160,
+            1,
+            2,
+            5,
+            5,
+            "kept",
+            "",
+            0
+          ]
+        },
+        {
+          "cycle": [
+            2,
+            2,
+            "fixed step",
+            "xxxx",
+            "xxxxxx",
+            160,
+            120,
+            1,
+            2,
+            5,
+            10,
+            "kept",
+            "",
+            0
+          ]
+        },
+        {
+          "cycle": [
+            3,
+            3,
+            "fixed step",
+            "xxxxxx",
+            "xxxxxxxx",
+            120,
+            100,
+            2,
+            2,
+            5,
+            15,
+            "kept",
+            "",
+            0
+          ]
+        },
+        {
+          "cycle": [
+            4,
+            4,
+            "fixed step",
+            "xxxxxxxx",
+            "xxxxxxxxxx",
+            100,
+            380,
+            0,
+            2,
+            5,
+            20,
+            "worse",
+            "mean latency does not beat the baseline's by more than margin_units",
+            0
+          ]
+        },
+        {
+          "cycle": [
+            5,
+            5,
+            "fixed step",
+            "xxxxxxxx",
+            "xxxxxxxxxx",
+            100,
+            380,
+            0,
+            2,
+            5,
+            25,
+            "worse",
+            "mean latency does not beat the baseline's by more than margin_units",
+            0
+          ]
+        },
+        {
+          "cycle": [
+            6,
+            6,
+            "fixed step",
+            "xxxxxxxx",
+            "xxxxxxxxxx",
+            100,
+            380,
+            0,
+            2,
+            5,
+            30,
+            "worse",
+            "mean latency does not beat the baseline's by more than margin_units",
+            0
+          ]
+        }
+      ],
+      "measurement_calls": 24,
+      "spent": 30
+    },
+    {
+      "accepted": 1,
+      "end": "budget",
+      "evaluations": 6,
+      "final_position": 4,
+      "gated": 0,
+      "latency_mean": "85",
+      "ledger": [
+        {
+          "cycle": [
+            1,
+            1,
+            "fixed step",
+            "xx",
+            "xxxx",
+            200,
+            170,
+            1,
+            2,
+            5,
+            5,
+            "kept",
+            "",
+            0
+          ]
+        },
+        {
+          "cycle": [
+            2,
+            2,
+            "fixed step",
+            "xxxx",
+            "xxxxxx",
+            170,
+            190,
+            1,
+            2,
+            5,
+            10,
+            "worse",
+            "mean latency does not beat the baseline's by more than margin_units",
+            0
+          ]
+        },
+        {
+          "cycle": [
+            3,
+            3,
+            "fixed step",
+            "xxxx",
+            "xxxxxx",
+            170,
+            190,
+            1,
+            2,
+            5,
+            15,
+            "worse",
+            "mean latency does not beat the baseline's by more than margin_units",
+            0
+          ]
+        },
+        {
+          "cycle": [
+            4,
+            4,
+            "fixed step",
+            "xxxx",
+            "xxxxxx",
+            170,
+            190,
+            1,
+            2,
+            5,
+            20,
+            "worse",
+            "mean latency does not beat the baseline's by more than margin_units",
+            0
+          ]
+        },
+        {
+          "cycle": [
+            5,
+            5,
+            "fixed step",
+            "xxxx",
+            "xxxxxx",
+            170,
+            190,
+            1,
+            2,
+            5,
+            25,
+            "worse",
+            "mean latency does not beat the baseline's by more than margin_units",
+            0
+          ]
+        },
+        {
+          "cycle": [
+            6,
+            6,
+            "fixed step",
+            "xxxx",
+            "xxxxxx",
+            170,
+            190,
+            1,
+            2,
+            5,
+            30,
+            "worse",
+            "mean latency does not beat the baseline's by more than margin_units",
+            0
+          ]
+        }
+      ],
+      "measurement_calls": 24,
+      "spent": 30
+    },
+    {
+      "accepted": 3,
+      "end": "budget",
+      "evaluations": 6,
+      "final_position": 8,
+      "gated": 0,
+      "latency_mean": "55",
+      "ledger": [
+        {
+          "cycle": [
+            1,
+            1,
+            "fixed step",
+            "xx",
+            "xxxx",
+            200,
+            150,
+            1,
+            2,
+            5,
+            5,
+            "kept",
+            "",
+            0
+          ]
+        },
+        {
+          "cycle": [
+            2,
+            2,
+            "fixed step",
+            "xxxx",
+            "xxxxxx",
+            150,
+            130,
+            1,
+            2,
+            5,
+            10,
+            "kept",
+            "",
+            0
+          ]
+        },
+        {
+          "cycle": [
+            3,
+            3,
+            "fixed step",
+            "xxxxxx",
+            "xxxxxxxx",
+            130,
+            110,
+            2,
+            2,
+            5,
+            15,
+            "kept",
+            "",
+            0
+          ]
+        },
+        {
+          "cycle": [
+            4,
+            4,
+            "fixed step",
+            "xxxxxxxx",
+            "xxxxxxxxxx",
+            110,
+            380,
+            0,
+            2,
+            5,
+            20,
+            "worse",
+            "mean latency does not beat the baseline's by more than margin_units",
+            0
+          ]
+        },
+        {
+          "cycle": [
+            5,
+            5,
+            "fixed step",
+            "xxxxxxxx",
+            "xxxxxxxxxx",
+            110,
+            380,
+            0,
+            2,
+            5,
+            25,
+            "worse",
+            "mean latency does not beat the baseline's by more than margin_units",
+            0
+          ]
+        },
+        {
+          "cycle": [
+            6,
+            6,
+            "fixed step",
+            "xxxxxxxx",
+            "xxxxxxxxxx",
+            110,
+            380,
+            0,
+            2,
+            5,
+            30,
+            "worse",
+            "mean latency does not beat the baseline's by more than margin_units",
+            0
+          ]
+        }
+      ],
+      "measurement_calls": 24,
+      "spent": 30
+    }
+  ],
+  "execution_counts": {
+    "adaptive": {
+      "compiled": 7,
+      "interpreter": 7,
+      "replay": 7
+    },
+    "adaptive-budget-4": {
+      "compiled": 3,
+      "interpreter": 3,
+      "replay": 3
+    },
+    "adaptive-budget-5": {
+      "compiled": 3,
+      "interpreter": 3,
+      "replay": 3
+    },
+    "fixed": {
+      "compiled": 10,
+      "interpreter": 10,
+      "replay": 10
+    },
+    "fixed-budget-4": {
+      "compiled": 3,
+      "interpreter": 3,
+      "replay": 3
+    },
+    "fixed-budget-5": {
+      "compiled": 3,
+      "interpreter": 3,
+      "replay": 3
+    }
+  },
+  "fixed_budget_control": {
+    "execution_counts": {
+      "compiled": 3,
+      "interpreter": 3,
+      "replay": 3
+    },
+    "options": [
+      4,
+      2,
+      2
+    ],
+    "policy": {
+      "cost_max": 15,
+      "cycles_max": 8,
+      "failing_max": 1,
+      "landscapes_max": 3,
+      "latency_max": 1000,
+      "ledger_max": 8,
+      "margin_units": 0,
+      "positions_max": 16,
+      "propose_cost_max": 1,
+      "trial_cost_max": 1,
+      "trials_max": 2
+    },
+    "seeds": [
+      {
+        "accepted": 3,
+        "end": "budget",
+        "evaluations": 3,
+        "final_position": 8,
+        "gated": 0,
+        "latency_mean": "50",
+        "ledger": [
+          {
+            "cycle": [
+              1,
+              1,
+              "fixed step",
+              "xx",
+              "xxxx",
+              200,
+              160,
+              1,
+              2,
+              5,
+              5,
+              "kept",
+              "",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              2,
+              2,
+              "fixed step",
+              "xxxx",
+              "xxxxxx",
+              160,
+              120,
+              1,
+              2,
+              5,
+              10,
+              "kept",
+              "",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              3,
+              3,
+              "fixed step",
+              "xxxxxx",
+              "xxxxxxxx",
+              120,
+              100,
+              2,
+              2,
+              5,
+              15,
+              "kept",
+              "",
+              0
+            ]
+          }
+        ],
+        "measurement_calls": 12,
+        "spent": 15
+      },
+      {
+        "accepted": 1,
+        "end": "budget",
+        "evaluations": 3,
+        "final_position": 4,
+        "gated": 0,
+        "latency_mean": "85",
+        "ledger": [
+          {
+            "cycle": [
+              1,
+              1,
+              "fixed step",
+              "xx",
+              "xxxx",
+              200,
+              170,
+              1,
+              2,
+              5,
+              5,
+              "kept",
+              "",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              2,
+              2,
+              "fixed step",
+              "xxxx",
+              "xxxxxx",
+              170,
+              190,
+              1,
+              2,
+              5,
+              10,
+              "worse",
+              "mean latency does not beat the baseline's by more than margin_units",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              3,
+              3,
+              "fixed step",
+              "xxxx",
+              "xxxxxx",
+              170,
+              190,
+              1,
+              2,
+              5,
+              15,
+              "worse",
+              "mean latency does not beat the baseline's by more than margin_units",
+              0
+            ]
+          }
+        ],
+        "measurement_calls": 12,
+        "spent": 15
+      },
+      {
+        "accepted": 3,
+        "end": "budget",
+        "evaluations": 3,
+        "final_position": 8,
+        "gated": 0,
+        "latency_mean": "55",
+        "ledger": [
+          {
+            "cycle": [
+              1,
+              1,
+              "fixed step",
+              "xx",
+              "xxxx",
+              200,
+              150,
+              1,
+              2,
+              5,
+              5,
+              "kept",
+              "",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              2,
+              2,
+              "fixed step",
+              "xxxx",
+              "xxxxxx",
+              150,
+              130,
+              1,
+              2,
+              5,
+              10,
+              "kept",
+              "",
+              0
+            ]
+          },
+          {
+            "cycle": [
+              3,
+              3,
+              "fixed step",
+              "xxxxxx",
+              "xxxxxxxx",
+              130,
+              110,
+              2,
+              2,
+              5,
+              15,
+              "kept",
+              "",
+              0
+            ]
+          }
+        ],
+        "measurement_calls": 12,
+        "spent": 15
+      }
+    ],
+    "source_sha256": "0350b5891ae7db4bbcc31d04672c9970444d9fc0a37ef9c262f8c02f39620468"
+  },
+  "ledger_mutations_rejected": [
+    "accept_gated",
+    "cost_double_counted",
+    "drop_loser",
+    "prune_after_first_loss"
+  ],
+  "mode": "compiled-and-interpreter",
+  "options": {
+    "exploration_every": 4,
+    "jump_step": 2,
+    "local_step": 1
+  },
+  "paired_improvement": {
+    "cost_saved_per_seed": [
+      2,
+      2,
+      2
+    ],
+    "descriptive_seed_range": [
+      "15",
+      "50"
+    ],
+    "exact_fixture_mean_interval": [
+      "110/3",
+      "110/3"
+    ],
+    "interpretation": "Exact finite deterministic fixture values, not confidence intervals. Seeds select three declared landscapes, not independent random samples. No extrapolation, general superiority or optimum claim.",
+    "mean_exact": "110/3",
+    "per_seed": [
+      "50",
+      "15",
+      "45"
+    ]
+  },
+  "paired_seeds": [
+    0,
+    1,
+    2
+  ],
+  "paired_vs_configured_fixed": {
+    "cost_saved_per_seed": [
+      2,
+      2,
+      2
+    ],
+    "descriptive_seed_range": [
+      "0",
+      "0"
+    ],
+    "exact_fixture_mean_interval": [
+      "0",
+      "0"
+    ],
+    "interpretation": "Exact finite deterministic fixture values, not confidence intervals. Seeds select three declared landscapes, not independent random samples. No extrapolation, general superiority or optimum claim.",
+    "mean_exact": "0",
+    "per_seed": [
+      "0",
+      "0",
+      "0"
+    ]
+  },
+  "paired_vs_configured_fixed_budget15": {
+    "cost_saved_per_seed": [
+      -13,
+      -13,
+      -13
+    ],
+    "descriptive_seed_range": [
+      "0",
+      "0"
+    ],
+    "exact_fixture_mean_interval": [
+      "0",
+      "0"
+    ],
+    "interpretation": "Exact finite deterministic fixture values, not confidence intervals. Seeds select three declared landscapes, not independent random samples. No extrapolation, general superiority or optimum claim.",
+    "mean_exact": "0",
+    "per_seed": [
+      "0",
+      "0",
+      "0"
+    ]
+  },
+  "policy": {
+    "cost_max": 32,
+    "cycles_max": 8,
+    "failing_max": 1,
+    "landscapes_max": 3,
+    "latency_max": 1000,
+    "ledger_max": 8,
+    "margin_units": 0,
+    "positions_max": 16,
+    "propose_cost_max": 1,
+    "trial_cost_max": 1,
+    "trials_max": 2
+  },
+  "python_version": "3.12.3",
+  "reference_cases_per_arm": {
+    "adaptive": 13,
+    "fixed": 19
+  },
+  "resource_admission_budgets": [
+    4,
+    5
+  ],
+  "runner_sha256": "044f0c0c33a7e2e6870cb0f9c1badba5f2c63e07adf98f20498a842ce0b80f00",
+  "source_sha256": {
+    "adaptive": "6d7f4162245f4ed4d22e2dd3181c3c3897245ab0bd6b876dc034ee3d8dc52e7d",
+    "fixed": "80ad078504da8ffd599c16d4214e5fc0ab786f1efcfb034463f5c4d4b71cfe1d"
+  },
+  "qualification": {
+    "base_source_sha": "b99f5cc56955d501ccbf54234d68ff9dc17ad000",
+    "date": "2026-11-28 HST",
+    "toolchain": "rustc 1.99.0 (b940084d7 2026-09-28)",
+    "command": "PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/climb_strategy.py --allocated --out output/climb-strategy-native-20261128-v6 --json-out output/climb-strategy-native-20261128-v6.json",
+    "execution_counts": {
+      "interpreter": 32,
+      "compiled_native": 32,
+      "native_held_turn_replay": 32,
+      "wasm_modules": 7
+    },
+    "decision": "Rejected for integration: fixed step2 budget15 matches all three adaptive final qualities with less work. Preserved only as rejected experiment.",
+    "fixture_repairs": [
+      "Replaced unsupported const alias with numeric literal8.",
+      "Renamed pure-helper parameters sharing state field names.",
+      "Renamed function sharing metric name.",
+      "Matched each verdict explicitly."
+    ],
+    "handwritten_lines_before": {
+      "examples/climb_fixed.hl": 0,
+      "examples/climb_adaptive.hl": 0,
+      "scripts/climb_strategy.py": 0
+    },
+    "handwritten_lines_after": {
+      "examples/climb_fixed.hl": 104,
+      "examples/climb_adaptive.hl": 121,
+      "scripts/climb_strategy.py": 358
+    },
+    "compiler_runtime_bootstrap_ffi_oracles_vendor_unchanged": true,
+    "interval_limitation": "Full declared deterministic finite fixture set, not a sample. Exact differences only; no 95% confidence or runtime-speed claim."
+  }
+}
