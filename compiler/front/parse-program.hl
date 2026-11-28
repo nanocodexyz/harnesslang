@@ -898,9 +898,10 @@ fn pi_code_entry(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_by
     }
   }
   let key = cursor
-  let code_text = pg_name_text(tokens, offsets, code_name)
-  let error_2 = pg_need_name(tokens, offsets, cursor, "a field of code '" ++ code_text ++ "'")
-  if error_2 != "" { return pi_code_failed(error_2) }
+  if not pg_valid_name(tokens, offsets, cursor) {
+    let code_text_name_error = pg_name_text(tokens, offsets, code_name)
+    return pi_code_failed(pg_need_name(tokens, offsets, cursor, "a field of code '" ++ code_text_name_error ++ "'"))
+  }
   cursor = cursor + 1
   if pg_is_word(tokens, offsets, key, "tools") {
     match pi_names(tokens, offsets, cursor, "a nested tool name") {
@@ -910,9 +911,11 @@ fn pi_code_entry(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_by
         return pi_code_tools(next_2, hex_of(part_2)) }
     }
   }
-  let key_text = pg_name_text(tokens, offsets, key)
-  let error_4 = pg_need_bound(tokens, offsets, cursor, "field '" ++ key_text ++ "' of code '" ++ code_text ++ "'")
-  if error_4 != "" { return pi_code_failed(error_4) }
+  if not pg_valid_name(tokens, offsets, cursor) {
+    let key_text_bound_error = pg_name_text(tokens, offsets, key)
+    let code_text_bound_error = pg_name_text(tokens, offsets, code_name)
+    return pi_code_failed(pg_need_bound(tokens, offsets, cursor, "field '" ++ key_text_bound_error ++ "' of code '" ++ code_text_bound_error ++ "'"))
+  }
   var out: bytes<pg_output_bytes_max> = []
   push out pg_begin(30, pg_absent)
   push out pg_name(key)
