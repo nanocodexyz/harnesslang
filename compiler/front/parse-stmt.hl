@@ -1,0 +1,1132 @@
+const ps_decimal_digits_max: u64 = 20
+const ps_decimal_radix: u64 = 10
+const ps_byte_radix: u64 = 256
+const ps_word_bytes: u64 = 4
+const ps_task_bytes: u64 = 12
+const ps_tasks_per_depth: u64 = 4
+const ps_tasks_slack: u64 = 8
+const ps_tasks_bytes_max: u64 = 3168
+const ps_visits_per_token: u64 = 8
+const ps_visits_max: u64 = 1048584
+const ps_block_task: u64 = 1
+const ps_statement_task: u64 = 2
+const ps_block_next_task: u64 = 3
+const ps_close_task: u64 = 4
+const ps_if_after_task: u64 = 5
+const ps_if_finish_task: u64 = 6
+const ps_if_nested_finish_task: u64 = 7
+const ps_match_next_task: u64 = 8
+const ps_match_after_task: u64 = 9
+const ps_climb_measure_task: u64 = 10
+const ps_climb_finish_task: u64 = 11
+
+type ps_step = ps_stopped(text) | ps_advanced(u64, u64, text, text)
+
+fn ps_assert(condition: bool, value: u64) -> u64 {
+  var divisor = 0
+  if condition { divisor = 1 }
+  return value / divisor
+}
+
+fn ps_progress(before: u64, after: u64) -> u64 {
+  return ps_assert(after > before, after)
+}
+
+fn ps_decimal(value: u64) -> text {
+  var reversed: bytes<ps_decimal_digits_max> = []
+  var rest = value
+  push reversed '0' + rest % ps_decimal_radix
+  rest = rest / ps_decimal_radix
+  loop digit below ps_decimal_digits_max while rest > 0 {
+    push reversed '0' + rest % ps_decimal_radix
+    rest = rest / ps_decimal_radix
+  }
+  var out: bytes<ps_decimal_digits_max> = []
+  loop digit below ps_decimal_digits_max while digit < len(reversed) {
+    push out reversed[len(reversed) - 1 - digit]
+  }
+  return text_of(out)
+}
+
+fn ps_second_kind(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64) -> u64 {
+  let count = len(offsets) / ps_word_bytes
+  if cursor + 1 < count { return pg_kind(tokens, offsets, cursor + 1) }
+  return pg_kind(tokens, offsets, cursor)
+}
+
+fn ps_promote(result: pg_result, depth: u64, tasks: bytes<pg_tokens_bytes_max>) -> ps_step {
+  match result {
+    pg_failed(error) => { return ps_stopped(error) }
+    pg_passed(cursor, encoded_payload_29) => { let out: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_payload_29) return ps_advanced(cursor, depth, hex_of(out), hex_of(tasks)) }
+  }
+}
+
+fn ps_binding(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64, mutable: bool) -> pg_result {
+  var kind = 101
+  var wanted = "a binding name"
+  if mutable { kind = 103 wanted = "a var name" }
+  var current = cursor + 1
+  var out: bytes<pg_output_bytes_max> = []
+  push out pg_begin(kind, pg_absent)
+  let need_error_1 = pg_need_name(tokens, offsets, current, wanted)
+  if need_error_1 != "" { return pg_failed(need_error_1) }
+  push out pg_name(current)
+  current = current + 1
+  let typed = pg_is_symbol(tokens, offsets, current, ":")
+  push out pg_option(typed)
+  if typed {
+    current = current + 1
+    match pg_type(tokens, offsets, current, depth) {
+      pg_failed(error) => { return pg_failed(error) }
+      pg_passed(after, encoded_payload_28) => { let value: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_payload_28)
+        current = ps_progress(current, after)
+        push out value
+      }
+    }
+  }
+  let need_error_2 = pg_need_symbol(tokens, offsets, current, "=")
+  if need_error_2 != "" { return pg_failed(need_error_2) }
+  current = current + 1
+  match pg_expr(tokens, offsets, current, depth) {
+    pg_failed(error) => { return pg_failed(error) }
+    pg_passed(after, encoded_payload_27) => { let value: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_payload_27)
+      current = ps_progress(current, after)
+      push out value
+    }
+  }
+  push out pg_end(kind)
+  return pg_passed(current, hex_of(out))
+}
+
+fn ps_set(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64) -> pg_result {
+  var current = cursor + 1
+  var out: bytes<pg_output_bytes_max> = []
+  push out pg_begin(104, cursor)
+  let need_error_1 = pg_need_name(tokens, offsets, current, "a list or bytes var to set an entry of")
+  if need_error_1 != "" { return pg_failed(need_error_1) }
+  push out pg_name(current)
+  current = current + 1
+  let need_error_2 = pg_need_symbol(tokens, offsets, current, "[")
+  if need_error_2 != "" { return pg_failed(need_error_2) }
+  current = current + 1
+  match pg_expr(tokens, offsets, current, depth) {
+    pg_failed(error) => { return pg_failed(error) }
+    pg_passed(after, encoded_payload_26) => { let value: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_payload_26)
+      current = ps_progress(current, after)
+      push out value
+    }
+  }
+  let need_error_3 = pg_need_symbol(tokens, offsets, current, "]")
+  if need_error_3 != "" { return pg_failed(need_error_3) }
+  current = current + 1
+  let need_error_4 = pg_need_symbol(tokens, offsets, current, "=")
+  if need_error_4 != "" { return pg_failed(need_error_4) }
+  current = current + 1
+  match pg_expr(tokens, offsets, current, depth) {
+    pg_failed(error) => { return pg_failed(error) }
+    pg_passed(after, encoded_payload_25) => { let value: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_payload_25)
+      current = ps_progress(current, after)
+      push out value
+    }
+  }
+  push out pg_end(104)
+  return pg_passed(current, hex_of(out))
+}
+
+fn ps_push_clear(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64, clearing: bool) -> pg_result {
+  var kind = 105
+  var wanted = "a list to push onto"
+  if clearing { kind = 106 wanted = "a list to clear" }
+  var current = cursor + 1
+  var out: bytes<pg_output_bytes_max> = []
+  push out pg_begin(kind, cursor)
+  let need_error_1 = pg_need_name(tokens, offsets, current, wanted)
+  if need_error_1 != "" { return pg_failed(need_error_1) }
+  push out pg_name(current)
+  current = current + 1
+  if not clearing {
+    match pg_expr(tokens, offsets, current, depth) {
+      pg_failed(error) => { return pg_failed(error) }
+      pg_passed(after, encoded_payload_24) => { let value: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_payload_24)
+        current = ps_progress(current, after)
+        push out value
+      }
+    }
+  }
+  push out pg_end(kind)
+  return pg_passed(current, hex_of(out))
+}
+
+fn ps_keep(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64) -> pg_result {
+  var current = cursor + 1
+  let need_error_1 = pg_need_name(tokens, offsets, current, "a list to keep the end of")
+  if need_error_1 != "" { return pg_failed(need_error_1) }
+  let list_cursor = current
+  current = current + 1
+  var out: bytes<pg_output_bytes_max> = []
+  if pg_is_word(tokens, offsets, current, "blobs") {
+    current = current + 1
+    let need_error_2 = pg_need_word(tokens, offsets, current, "last")
+    if need_error_2 != "" { return pg_failed(need_error_2) }
+    current = current + 1
+    push out pg_begin(109, cursor)
+    push out pg_name(list_cursor)
+    let need_error_3 = pg_need_bound(tokens, offsets, current, "the blobs a keep leaves")
+    if need_error_3 != "" { return pg_failed(need_error_3) }
+    push out pg_name(current)
+    current = current + 1
+    push out pg_end(109)
+    return pg_passed(current, hex_of(out))
+  }
+  let need_error_4 = pg_need_word(tokens, offsets, current, "last")
+  if need_error_4 != "" { return pg_failed(need_error_4) }
+  current = current + 1
+  push out pg_begin(107, cursor)
+  push out pg_name(list_cursor)
+  match pg_expr(tokens, offsets, current, depth) {
+    pg_failed(error) => { return pg_failed(error) }
+    pg_passed(after, encoded_payload_23) => { let value: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_payload_23)
+      current = ps_progress(current, after)
+      push out value
+    }
+  }
+  let first = pg_is_word(tokens, offsets, current, "after")
+  push out pg_option(first)
+  if first {
+    current = current + 1
+    match pg_expr(tokens, offsets, current, depth) {
+      pg_failed(error) => { return pg_failed(error) }
+      pg_passed(after, encoded_payload_22) => { let value: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_payload_22)
+        current = ps_progress(current, after)
+        push out value
+      }
+    }
+  }
+  push out pg_end(107)
+  return pg_passed(current, hex_of(out))
+}
+
+fn ps_arguments(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64) -> pg_result {
+  var current = cursor
+  var out: bytes<pg_output_bytes_max> = []
+  push out pg_vec_begin()
+  if pg_is_symbol(tokens, offsets, current, ")") {
+    push out pg_vec_end()
+    return pg_passed(current + 1, hex_of(out))
+  }
+  let arguments_max = len(offsets) / ps_word_bytes
+  loop argument below pg_tokens_max while argument < arguments_max {
+    match pg_expr(tokens, offsets, current, depth) {
+      pg_failed(error) => { return pg_failed(error) }
+      pg_passed(after, encoded_payload_21) => { let value: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_payload_21)
+        current = ps_progress(current, after)
+        push out value
+      }
+    }
+    if pg_is_symbol(tokens, offsets, current, ",") {
+      current = current + 1
+    } else {
+      let need_error_1 = pg_need_symbol(tokens, offsets, current, ")")
+      if need_error_1 != "" { return pg_failed(need_error_1) }
+      current = current + 1
+      push out pg_vec_end()
+      return pg_passed(current, hex_of(out))
+    }
+  }
+  return pg_failed("bound statement arguments")
+}
+
+fn ps_assign_call(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64) -> pg_result {
+  var current = cursor
+  let need_error_1 = pg_need_name(tokens, offsets, current, "a statement")
+  if need_error_1 != "" { return pg_failed(need_error_1) }
+  let name = current
+  current = current + 1
+  var out: bytes<pg_output_bytes_max> = []
+  if pg_is_symbol(tokens, offsets, current, "(") {
+    current = current + 1
+    push out pg_begin(115, pg_absent)
+    push out pg_name(name)
+    match ps_arguments(tokens, offsets, current, depth) {
+      pg_failed(error) => { return pg_failed(error) }
+      pg_passed(after, encoded_payload_20) => { let value: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_payload_20) current = ps_progress(current, after) push out value }
+    }
+    push out pg_end(115)
+    return pg_passed(current, hex_of(out))
+  }
+  if not pg_is_symbol(tokens, offsets, current, "=") {
+    return pg_failed(pg_unexpected(tokens, offsets, current, "'=' or '(' after a name that starts a statement"))
+  }
+  current = current + 1
+  push out pg_begin(102, pg_absent)
+  push out pg_name(name)
+  match pg_expr(tokens, offsets, current, depth) {
+    pg_failed(error) => { return pg_failed(error) }
+    pg_passed(after, encoded_payload_19) => { let value: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_payload_19)
+      current = ps_progress(current, after)
+      push out value
+    }
+  }
+  push out pg_end(102)
+  return pg_passed(current, hex_of(out))
+}
+
+fn ps_pattern(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64) -> pg_result {
+  var current = cursor
+  var out: bytes<pg_output_bytes_max> = []
+  if pg_kind(tokens, offsets, current) == 3 {
+    push out pg_begin(122, pg_absent)
+    push out pg_name(current)
+    push out pg_end(122)
+    return pg_passed(current + 1, hex_of(out))
+  }
+  let need_error_1 = pg_need_name(tokens, offsets, current, "a variant pattern")
+  if need_error_1 != "" { return pg_failed(need_error_1) }
+  push out pg_begin(121, pg_absent)
+  push out pg_name(current)
+  current = current + 1
+  push out pg_vec_begin()
+  if not pg_is_symbol(tokens, offsets, current, "(") {
+    push out pg_vec_end()
+    push out pg_end(121)
+    return pg_passed(current, hex_of(out))
+  }
+  current = current + 1
+  let bindings_max = len(offsets) / ps_word_bytes
+  loop binding below pg_tokens_max while binding < bindings_max {
+    let need_error_2 = pg_need_name(tokens, offsets, current, "a binding name")
+    if need_error_2 != "" { return pg_failed(need_error_2) }
+    push out pg_name(current)
+    current = current + 1
+    if pg_is_symbol(tokens, offsets, current, ",") {
+      current = current + 1
+    } else {
+      let need_error_3 = pg_need_symbol(tokens, offsets, current, ")")
+      if need_error_3 != "" { return pg_failed(need_error_3) }
+      current = current + 1
+      push out pg_vec_end()
+      push out pg_end(121)
+      return pg_passed(current, hex_of(out))
+    }
+  }
+  return pg_failed("bound pattern bindings")
+}
+
+fn ps_rewrite(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64) -> pg_result {
+  var current = cursor + 1
+  var out: bytes<pg_output_bytes_max> = []
+  push out pg_begin(108, cursor)
+  let need_error_1 = pg_need_name(tokens, offsets, current, "a list to rewrite")
+  if need_error_1 != "" { return pg_failed(need_error_1) }
+  push out pg_name(current)
+  current = current + 1
+  let need_error_2 = pg_need_symbol(tokens, offsets, current, "{")
+  if need_error_2 != "" { return pg_failed(need_error_2) }
+  current = current + 1
+  push out pg_vec_begin()
+  let arms_max = len(offsets) / ps_word_bytes
+  loop arm below pg_tokens_max while arm < arms_max {
+    if pg_is_symbol(tokens, offsets, current, "}") {
+      push out pg_vec_end()
+      push out pg_end(108)
+      return pg_passed(current + 1, hex_of(out))
+    }
+    push out pg_begin(120, pg_absent)
+    match ps_pattern(tokens, offsets, current, depth) {
+      pg_failed(error) => { return pg_failed(error) }
+      pg_passed(after, encoded_payload_18) => { let value: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_payload_18) current = ps_progress(current, after) push out value }
+    }
+    let need_error_3 = pg_need_symbol(tokens, offsets, current, "=>")
+    if need_error_3 != "" { return pg_failed(need_error_3) }
+    current = current + 1
+    let dropped = pg_is_word(tokens, offsets, current, "drop")
+    push out pg_option(not dropped)
+    if dropped { current = current + 1 } else {
+      match pg_expr(tokens, offsets, current, depth) {
+        pg_failed(error) => { return pg_failed(error) }
+        pg_passed(after, encoded_payload_17) => { let value: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_payload_17)
+          current = ps_progress(current, after)
+          push out value
+        }
+      }
+    }
+    push out pg_end(120)
+    if pg_is_symbol(tokens, offsets, current, ",") { current = current + 1 }
+  }
+  return pg_failed("bound rewrite arms")
+}
+
+fn ps_yield(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64) -> pg_result {
+  var current = cursor + 1
+  var out: bytes<pg_output_bytes_max> = []
+  push out pg_begin(118, cursor)
+  if pg_is_word(tokens, offsets, current, "cost") {
+    current = current + 1
+    push out pg_begin(132, pg_absent)
+    match pg_expr(tokens, offsets, current, depth) {
+      pg_failed(error) => { return pg_failed(error) }
+      pg_passed(after, encoded_payload_16) => { let value: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_payload_16)
+        current = ps_progress(current, after)
+        push out value
+      }
+    }
+    push out pg_end(132)
+    push out pg_end(118)
+    return pg_passed(current, hex_of(out))
+  }
+  let candidate = pg_is_word(tokens, offsets, current, "candidate")
+  if not candidate {
+    if not pg_is_word(tokens, offsets, current, "score") {
+      return pg_failed(pg_unexpected(tokens, offsets, current, "'candidate', 'score' or 'cost' after yield"))
+    }
+  }
+  current = current + 1
+  let need_error_1 = pg_need_symbol(tokens, offsets, current, "(")
+  if need_error_1 != "" { return pg_failed(need_error_1) }
+  current = current + 1
+  match ps_yield_arguments(tokens, offsets, current, depth, candidate, cursor) {
+    pg_failed(error) => { return pg_failed(error) }
+    pg_passed(after, encoded_payload_15) => { let value: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_payload_15) current = ps_progress(current, after) push out value }
+  }
+  push out pg_end(118)
+  return pg_passed(current, hex_of(out))
+}
+
+fn ps_yield_arguments(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64, candidate: bool, at: u64) -> pg_result {
+  var current = cursor
+  var kind = 131
+  if candidate { kind = 130 }
+  var out: bytes<pg_output_bytes_max> = []
+  push out pg_begin(kind, pg_absent)
+  if not candidate { push out pg_vec_begin() }
+  var count = 0
+  var closed = false
+  let arguments_max = len(offsets) / ps_word_bytes
+  loop argument below pg_tokens_max while argument < arguments_max and not closed {
+    if count == 0 and pg_is_symbol(tokens, offsets, current, ")") {
+      current = current + 1
+      closed = true
+    } else {
+      match pg_expr(tokens, offsets, current, depth) {
+        pg_failed(error) => { return pg_failed(error) }
+        pg_passed(after, encoded_payload_14) => { let value: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_payload_14)
+          current = ps_progress(current, after)
+          push out value
+        }
+      }
+      count = count + 1
+      if pg_is_symbol(tokens, offsets, current, ",") { current = current + 1 } else {
+        let need_error_1 = pg_need_symbol(tokens, offsets, current, ")")
+        if need_error_1 != "" { return pg_failed(need_error_1) }
+        current = current + 1
+        closed = true
+      }
+    }
+  }
+  if not closed { return pg_failed("bound yield arguments") }
+  if candidate {
+    if count != 2 {
+      return pg_failed(pg_error(tokens, offsets, at, "yield candidate takes (value, hypothesis), found " ++ ps_decimal(count) ++ " argument(s)"))
+    }
+  } else { push out pg_vec_end() }
+  push out pg_end(kind)
+  return pg_passed(current, hex_of(out))
+}
+
+fn ps_loop_header(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64) -> pg_result {
+  var current = cursor + 1
+  var out: bytes<pg_output_bytes_max> = []
+  push out pg_begin(112, cursor)
+  let need_error_1 = pg_need_name(tokens, offsets, current, "a loop name")
+  if need_error_1 != "" { return pg_failed(need_error_1) }
+  let name = current
+  push out pg_name(current)
+  current = current + 1
+  let need_error_2 = pg_need_word(tokens, offsets, current, "below")
+  if need_error_2 != "" { return pg_failed(need_error_2) }
+  current = current + 1
+  let need_error_3 = pg_need_bound(tokens, offsets, current, "the bound of loop '" ++ pg_name_text(tokens, offsets, name) ++ "'")
+  if need_error_3 != "" { return pg_failed(need_error_3) }
+  push out pg_name(current)
+  current = current + 1
+  let guarded = pg_is_word(tokens, offsets, current, "while")
+  push out pg_option(guarded)
+  if guarded {
+    current = current + 1
+    match pg_expr(tokens, offsets, current, depth) {
+      pg_failed(error) => { return pg_failed(error) }
+      pg_passed(after, encoded_payload_13) => { let value: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_payload_13)
+        current = ps_progress(current, after)
+        push out value
+      }
+    }
+  }
+  return pg_passed(current, hex_of(out))
+}
+
+fn ps_for_header(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64) -> pg_result {
+  var current = cursor + 1
+  var out: bytes<pg_output_bytes_max> = []
+  push out pg_begin(113, cursor)
+  let need_error_1 = pg_need_name(tokens, offsets, current, "a loop variable name")
+  if need_error_1 != "" { return pg_failed(need_error_1) }
+  push out pg_name(current)
+  current = current + 1
+  let need_error_2 = pg_need_word(tokens, offsets, current, "in")
+  if need_error_2 != "" { return pg_failed(need_error_2) }
+  current = current + 1
+  match pg_expr(tokens, offsets, current, depth) {
+    pg_failed(error) => { return pg_failed(error) }
+    pg_passed(after, encoded_payload_12) => { let value: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_payload_12)
+      current = ps_progress(current, after)
+      push out value
+    }
+  }
+  let parallel = pg_is_word(tokens, offsets, current, "parallel")
+  var scalar = 0
+  if parallel { current = current + 1 scalar = 1 }
+  push out pg_scalar(scalar)
+  return pg_passed(current, hex_of(out))
+}
+
+fn ps_if_header(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64) -> pg_result {
+  if depth >= pg_depth_max { return pg_failed(pg_depth_error(tokens, offsets, cursor)) }
+  var current = cursor + 1
+  var out: bytes<pg_output_bytes_max> = []
+  push out pg_begin(110, cursor)
+  match pg_expr(tokens, offsets, current, depth + 1) {
+    pg_failed(error) => { return pg_failed(error) }
+    pg_passed(after, encoded_payload_11) => { let value: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_payload_11) current = ps_progress(current, after) push out value }
+  }
+  return pg_passed(current, hex_of(out))
+}
+
+fn ps_match_header(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64) -> pg_result {
+  var current = cursor + 1
+  var out: bytes<pg_output_bytes_max> = []
+  push out pg_begin(111, cursor)
+  match pg_expr(tokens, offsets, current, depth) {
+    pg_failed(error) => { return pg_failed(error) }
+    pg_passed(after, encoded_payload_10) => { let value: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_payload_10)
+      current = ps_progress(current, after)
+      push out value
+    }
+  }
+  let need_error_1 = pg_need_symbol(tokens, offsets, current, "{")
+  if need_error_1 != "" { return pg_failed(need_error_1) }
+  current = current + 1
+  push out pg_vec_begin()
+  return pg_passed(current, hex_of(out))
+}
+
+fn ps_return(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64) -> pg_result {
+  var current = cursor + 1
+  var out: bytes<pg_output_bytes_max> = []
+  push out pg_begin(114, cursor)
+  match pg_expr(tokens, offsets, current, depth) {
+    pg_failed(error) => { return pg_failed(error) }
+    pg_passed(after, encoded_payload_9) => { let value: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_payload_9)
+      current = ps_progress(current, after)
+      push out value
+    }
+  }
+  push out pg_end(114)
+  return pg_passed(current, hex_of(out))
+}
+
+fn ps_metric(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64) -> pg_result {
+  var current = cursor
+  var out: bytes<pg_output_bytes_max> = []
+  push out pg_begin(124, pg_absent)
+  let need_error_1 = pg_need_name(tokens, offsets, current, "a metric name")
+  if need_error_1 != "" { return pg_failed(need_error_1) }
+  let name = current
+  push out pg_name(current)
+  current = current + 1
+  var higher = 0
+  if pg_is_word(tokens, offsets, current, "higher") { higher = 1 } else {
+    if not pg_is_word(tokens, offsets, current, "lower") {
+      return pg_failed(pg_unexpected(tokens, offsets, current, "'lower' or 'higher' after a metric's name"))
+    }
+  }
+  push out pg_scalar(higher)
+  current = current + 1
+  let need_error_2 = pg_need_word(tokens, offsets, current, "at")
+  if need_error_2 != "" { return pg_failed(need_error_2) }
+  current = current + 1
+  let need_error_3 = pg_need_word(tokens, offsets, current, "most")
+  if need_error_3 != "" { return pg_failed(need_error_3) }
+  current = current + 1
+  let need_error_4 = pg_need_bound(tokens, offsets, current, "the largest value of metric '" ++ pg_name_text(tokens, offsets, name) ++ "'")
+  if need_error_4 != "" { return pg_failed(need_error_4) }
+  push out pg_name(current)
+  current = current + 1
+  let within = pg_is_word(tokens, offsets, current, "within")
+  push out pg_option(within)
+  if within {
+    current = current + 1
+    let need_error_5 = pg_need_bound(tokens, offsets, current, "the tolerance of metric '" ++ pg_name_text(tokens, offsets, name) ++ "'")
+    if need_error_5 != "" { return pg_failed(need_error_5) }
+    push out pg_name(current)
+    current = current + 1
+  }
+  push out pg_end(124)
+  return pg_passed(current, hex_of(out))
+}
+
+fn ps_rule_names(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64) -> pg_result {
+  var current = cursor
+  var out: bytes<pg_output_bytes_max> = []
+  push out pg_vec_begin()
+  let names_max = len(offsets) / ps_word_bytes
+  loop name below pg_tokens_max while name < names_max {
+    let need_error_1 = pg_need_name(tokens, offsets, current, "a name an accept rule binds")
+    if need_error_1 != "" { return pg_failed(need_error_1) }
+    push out pg_name(current)
+    current = current + 1
+    if pg_is_symbol(tokens, offsets, current, ",") { current = current + 1 } else {
+      let need_error_2 = pg_need_symbol(tokens, offsets, current, ")")
+      if need_error_2 != "" { return pg_failed(need_error_2) }
+      current = current + 1
+      push out pg_vec_end()
+      return pg_passed(current, hex_of(out))
+    }
+  }
+  return pg_failed("bound accept rule names")
+}
+
+fn ps_rule(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64) -> pg_result {
+  var current = cursor
+  var out: bytes<pg_output_bytes_max> = []
+  if pg_is_word(tokens, offsets, current, "mean") or pg_is_word(tokens, offsets, current, "best") {
+    var kind = 127
+    if pg_is_word(tokens, offsets, current, "mean") { kind = 125 }
+    current = current + 1
+    push out pg_begin(kind, pg_absent)
+    let need_error_1 = pg_need_word(tokens, offsets, current, "by")
+    if need_error_1 != "" { return pg_failed(need_error_1) }
+    current = current + 1
+    let need_error_2 = pg_need_bound(tokens, offsets, current, "a climb's margin")
+    if need_error_2 != "" { return pg_failed(need_error_2) }
+    push out pg_name(current)
+    current = current + 1
+    push out pg_end(kind)
+    return pg_passed(current, hex_of(out))
+  }
+  if pg_is_word(tokens, offsets, current, "sign") {
+    current = current + 1
+    push out pg_begin(126, pg_absent)
+    let need_error_3 = pg_need_word(tokens, offsets, current, "at")
+    if need_error_3 != "" { return pg_failed(need_error_3) }
+    current = current + 1
+    let need_error_4 = pg_need_word(tokens, offsets, current, "least")
+    if need_error_4 != "" { return pg_failed(need_error_4) }
+    current = current + 1
+    let need_error_5 = pg_need_bound(tokens, offsets, current, "the wins a sign rule needs")
+    if need_error_5 != "" { return pg_failed(need_error_5) }
+    push out pg_name(current)
+    current = current + 1
+    push out pg_end(126)
+    return pg_passed(current, hex_of(out))
+  }
+  let need_error_6 = pg_need_word(tokens, offsets, current, "when")
+  if need_error_6 != "" { return pg_failed(need_error_6) }
+  current = current + 1
+  let need_error_7 = pg_need_symbol(tokens, offsets, current, "(")
+  if need_error_7 != "" { return pg_failed(need_error_7) }
+  current = current + 1
+  push out pg_begin(128, pg_absent)
+  match ps_rule_names(tokens, offsets, current, depth) {
+    pg_failed(error) => { return pg_failed(error) }
+    pg_passed(after, encoded_payload_8) => { let value: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_payload_8) current = ps_progress(current, after) push out value }
+  }
+  match pg_expr(tokens, offsets, current, depth) {
+    pg_failed(error) => { return pg_failed(error) }
+    pg_passed(after, encoded_payload_7) => { let value: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_payload_7) current = ps_progress(current, after) push out value }
+  }
+  push out pg_end(128)
+  return pg_passed(current, hex_of(out))
+}
+
+fn ps_climb_cost(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64) -> pg_result {
+  var current = cursor
+  var out: bytes<pg_output_bytes_max> = []
+  push out pg_begin(123, pg_absent)
+  let need_error_1 = pg_need_bound(tokens, offsets, current, "a climb's cost budget")
+  if need_error_1 != "" { return pg_failed(need_error_1) }
+  push out pg_name(current)
+  current = current + 1
+  let need_error_2 = pg_need_word(tokens, offsets, current, "propose")
+  if need_error_2 != "" { return pg_failed(need_error_2) }
+  current = current + 1
+  let need_error_3 = pg_need_bound(tokens, offsets, current, "the cost of a climb's proposal")
+  if need_error_3 != "" { return pg_failed(need_error_3) }
+  push out pg_name(current)
+  current = current + 1
+  let need_error_4 = pg_need_word(tokens, offsets, current, "trial")
+  if need_error_4 != "" { return pg_failed(need_error_4) }
+  current = current + 1
+  let need_error_5 = pg_need_bound(tokens, offsets, current, "the cost of a climb's trial")
+  if need_error_5 != "" { return pg_failed(need_error_5) }
+  push out pg_name(current)
+  current = current + 1
+  push out pg_end(123)
+  return pg_passed(current, hex_of(out))
+}
+
+fn ps_climb_param(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64, wanted: text) -> pg_result {
+  var current = cursor
+  var out: bytes<pg_output_bytes_max> = []
+  let need_error_1 = pg_need_symbol(tokens, offsets, current, "(")
+  if need_error_1 != "" { return pg_failed(need_error_1) }
+  current = current + 1
+  push out pg_begin(129, pg_absent)
+  let need_error_2 = pg_need_name(tokens, offsets, current, "the parameter of a climb's " ++ wanted ++ " block")
+  if need_error_2 != "" { return pg_failed(need_error_2) }
+  push out pg_name(current)
+  current = current + 1
+  let need_error_3 = pg_need_symbol(tokens, offsets, current, ")")
+  if need_error_3 != "" { return pg_failed(need_error_3) }
+  current = current + 1
+  return pg_passed(current, hex_of(out))
+}
+
+fn ps_clause_kind(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64) -> u64 {
+  if pg_is_word(tokens, offsets, cursor, "from") { return 1 }
+  if pg_is_word(tokens, offsets, cursor, "ledger") { return 2 }
+  if pg_is_word(tokens, offsets, cursor, "end") { return 3 }
+  if pg_is_word(tokens, offsets, cursor, "cycles") { return 4 }
+  if pg_is_word(tokens, offsets, cursor, "candidates") { return 5 }
+  if pg_is_word(tokens, offsets, cursor, "trials") { return 6 }
+  if pg_is_word(tokens, offsets, cursor, "cost") { return 7 }
+  if pg_is_word(tokens, offsets, cursor, "wall") { return 8 }
+  if pg_is_word(tokens, offsets, cursor, "failures") { return 9 }
+  if pg_is_word(tokens, offsets, cursor, "metric") { return 10 }
+  if pg_is_word(tokens, offsets, cursor, "gate") { return 11 }
+  if pg_is_word(tokens, offsets, cursor, "accept") { return 12 }
+  return 0
+}
+
+fn ps_climb_clause(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64, kind: u64) -> pg_result {
+  var current = cursor + 1
+  var out: bytes<pg_output_bytes_max> = []
+  if kind == 1 or kind == 11 { return pg_expr(tokens, offsets, current, depth) }
+  if kind == 7 { return ps_climb_cost(tokens, offsets, current, depth) }
+  if kind == 10 { return ps_metric(tokens, offsets, current, depth) }
+  if kind == 12 {
+    if not pg_is_word(tokens, offsets, current, "mean") and not pg_is_word(tokens, offsets, current, "best") and not pg_is_word(tokens, offsets, current, "sign") and not pg_is_word(tokens, offsets, current, "when") {
+      return pg_failed(pg_unexpected(tokens, offsets, current, "'mean', 'sign', 'best' or 'when' after accept"))
+    }
+    return ps_rule(tokens, offsets, current, depth)
+  }
+  var wanted = "the state field of a climb's ledger"
+  if kind == 3 { wanted = "the state field of a climb's end" }
+  if kind == 2 or kind == 3 {
+    let need_error_1 = pg_need_name(tokens, offsets, current, wanted)
+    if need_error_1 != "" { return pg_failed(need_error_1) }
+    push out pg_name(current)
+    current = current + 1
+  } else {
+    let need_error_2 = pg_need_bound(tokens, offsets, current, "a climb's " ++ pg_name_text(tokens, offsets, cursor))
+    if need_error_2 != "" { return pg_failed(need_error_2) }
+    push out pg_name(current)
+    current = current + 1
+  }
+  return pg_passed(current, hex_of(out))
+}
+
+fn ps_clause_present(slots: bytes<pg_output_bytes_max>, kind: u64) -> bool {
+  var offset = 0
+  let slots_max = len(slots) / ps_task_bytes
+  loop slot below pg_tokens_max while slot < slots_max and offset < len(slots) {
+    let header = ps_assert(ps_task_bytes <= len(slots) - offset, offset)
+    let field = ps_word(slots, header)
+    let size = ps_word(slots, header + ps_word_bytes)
+    offset = header + ps_task_bytes
+    offset = ps_assert(size <= len(slots) - offset, offset)
+    if field == kind { return true }
+    offset = offset + size
+  }
+  offset = ps_assert(offset == len(slots), offset)
+  return false
+}
+
+fn ps_word(value: bytes<pg_output_bytes_max>, offset: u64) -> u64 {
+  let checked = ps_assert(offset <= len(value), offset)
+  let start = ps_assert(ps_word_bytes <= len(value) - checked, checked)
+  var result = 0
+  var scale = 1
+  loop byte below ps_word_bytes {
+    result = result + value[start + byte] * scale
+    scale = scale * ps_byte_radix
+  }
+  return result
+}
+
+fn ps_clause_field(slots: bytes<pg_output_bytes_max>, kind: u64, optional: bool, vector: bool) -> bytes<pg_output_bytes_max> {
+  var out: bytes<pg_output_bytes_max> = []
+  if optional { push out pg_option(ps_clause_present(slots, kind)) }
+  if vector { push out pg_vec_begin() }
+  var offset = 0
+  let slots_max = len(slots) / ps_task_bytes
+  loop slot below pg_tokens_max while slot < slots_max and offset < len(slots) {
+    let header = ps_assert(ps_task_bytes <= len(slots) - offset, offset)
+    let field = ps_word(slots, header)
+    let size = ps_word(slots, header + ps_word_bytes)
+    offset = header + ps_task_bytes
+    offset = ps_assert(size <= len(slots) - offset, offset)
+    if field == kind { push out slice(slots, offset, offset + size) }
+    offset = offset + size
+  }
+  offset = ps_assert(offset == len(slots), offset)
+  if vector { push out pg_vec_end() }
+  return out
+}
+
+fn ps_climb_missing(slots: bytes<pg_output_bytes_max>) -> u64 {
+  if not ps_clause_present(slots, 2) { return 1 }
+  if not ps_clause_present(slots, 4) { return 2 }
+  if not ps_clause_present(slots, 6) { return 3 }
+  if not ps_clause_present(slots, 12) { return 4 }
+  if not ps_clause_present(slots, 10) { return 5 }
+  return 0
+}
+
+fn ps_climb_fields(slots: bytes<pg_output_bytes_max>) -> bytes<pg_output_bytes_max> {
+  var out: bytes<pg_output_bytes_max> = []
+  push out ps_clause_field(slots, 1, true, false)
+  push out ps_clause_field(slots, 2, false, false)
+  push out ps_clause_field(slots, 3, true, false)
+  push out ps_clause_field(slots, 4, false, false)
+  push out ps_clause_field(slots, 5, true, false)
+  push out ps_clause_field(slots, 6, false, false)
+  push out ps_clause_field(slots, 7, true, false)
+  push out ps_clause_field(slots, 8, true, false)
+  push out ps_clause_field(slots, 9, true, false)
+  push out ps_clause_field(slots, 10, false, true)
+  push out ps_clause_field(slots, 11, false, true)
+  push out ps_clause_field(slots, 12, false, false)
+  return out
+}
+
+fn ps_climb_clauses(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64) -> pg_result {
+  var current = cursor
+  var slots: bytes<pg_output_bytes_max> = []
+  let clauses_max = len(offsets) / ps_word_bytes
+  loop clause below pg_tokens_max while clause < clauses_max {
+    if pg_is_symbol(tokens, offsets, current, "{") { return pg_passed(current, hex_of(slots)) }
+    let kind = ps_clause_kind(tokens, offsets, current)
+    if kind == 0 { return pg_failed(pg_unexpected(tokens, offsets, current, "a climb clause or '{'")) }
+    if kind != 10 and kind != 11 {
+      if ps_clause_present(slots, kind) {
+        return pg_failed(pg_error(tokens, offsets, current, "a climb has one '" ++ pg_name_text(tokens, offsets, current) ++ "' clause"))
+      }
+    }
+    match ps_climb_clause(tokens, offsets, current, depth, kind) {
+      pg_failed(error) => { return pg_failed(error) }
+      pg_passed(after, encoded_payload_6) => { let value: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_payload_6)
+        current = ps_progress(current, after)
+        if len(slots) + ps_task_bytes + len(value) > pg_output_bytes_max { return pg_failed("bound climb clause bytes") }
+        push slots pg_emit(kind, len(value), 0)
+        push slots value
+      }
+    }
+  }
+  return pg_failed("bound climb clauses")
+}
+
+fn ps_climb_header(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64) -> pg_result {
+  var current = cursor + 1
+  var prefix: bytes<pg_output_bytes_max> = []
+  let need_error_1 = pg_need_name(tokens, offsets, current, "a climb name")
+  if need_error_1 != "" { return pg_failed(need_error_1) }
+  let name = current
+  push prefix pg_begin(117, cursor)
+  push prefix pg_name(current)
+  current = current + 1
+  let need_error_2 = pg_need_word(tokens, offsets, current, "over")
+  if need_error_2 != "" { return pg_failed(need_error_2) }
+  current = current + 1
+  let need_error_3 = pg_need_name(tokens, offsets, current, "the state field a climb improves")
+  if need_error_3 != "" { return pg_failed(need_error_3) }
+  push prefix pg_name(current)
+  current = current + 1
+  var missing = 0
+  match ps_climb_clauses(tokens, offsets, current, depth) {
+    pg_failed(error) => { return pg_failed(error) }
+    pg_passed(after, encoded_payload_5) => { let slots: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_payload_5)
+      current = after
+      missing = ps_climb_missing(slots)
+      push prefix ps_climb_fields(slots)
+    }
+  }
+  let need_error_4 = pg_need_symbol(tokens, offsets, current, "{")
+  if need_error_4 != "" { return pg_failed(need_error_4) }
+  current = current + 1
+  let need_error_5 = pg_need_word(tokens, offsets, current, "propose")
+  if need_error_5 != "" { return pg_failed(need_error_5) }
+  current = current + 1
+  var out: bytes<pg_output_bytes_max> = []
+  push out pg_emit(missing, name, 0)
+  push out prefix
+  match ps_climb_param(tokens, offsets, current, depth, "propose") {
+    pg_failed(error) => { return pg_failed(error) }
+    pg_passed(after, encoded_payload_4) => { let value: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_payload_4) current = ps_progress(current, after) push out value }
+  }
+  return pg_passed(current, hex_of(out))
+}
+
+fn ps_simple(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64) -> pg_result {
+  if pg_is_word(tokens, offsets, cursor, "let") { return ps_binding(tokens, offsets, cursor, depth, false) }
+  let second_name = ps_second_kind(tokens, offsets, cursor) == 1
+  if pg_is_word(tokens, offsets, cursor, "var") and second_name { return ps_binding(tokens, offsets, cursor, depth, true) }
+  if pg_is_word(tokens, offsets, cursor, "set") and second_name { return ps_set(tokens, offsets, cursor, depth) }
+  if pg_is_word(tokens, offsets, cursor, "push") { return ps_push_clear(tokens, offsets, cursor, depth, false) }
+  if pg_is_word(tokens, offsets, cursor, "clear") { return ps_push_clear(tokens, offsets, cursor, depth, true) }
+  if pg_is_word(tokens, offsets, cursor, "keep") { return ps_keep(tokens, offsets, cursor, depth) }
+  if pg_is_word(tokens, offsets, cursor, "rewrite") and second_name { return ps_rewrite(tokens, offsets, cursor, depth) }
+  if pg_is_word(tokens, offsets, cursor, "yield") and second_name { return ps_yield(tokens, offsets, cursor, depth) }
+  if pg_is_word(tokens, offsets, cursor, "return") { return ps_return(tokens, offsets, cursor, depth) }
+  return ps_assign_call(tokens, offsets, cursor, depth)
+}
+
+fn ps_statement_step(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64) -> ps_step {
+  if pg_kind(tokens, offsets, cursor) != 1 { return ps_stopped(pg_unexpected(tokens, offsets, cursor, "a statement")) }
+  var tasks: bytes<pg_tokens_bytes_max> = []
+  if pg_is_word(tokens, offsets, cursor, "if") {
+    push tasks pg_emit(ps_if_after_task, 0, 0)
+    push tasks pg_emit(ps_block_task, 0, 0)
+    return ps_promote(ps_if_header(tokens, offsets, cursor, depth), depth + 1, tasks)
+  }
+  if pg_is_word(tokens, offsets, cursor, "match") {
+    push tasks pg_emit(ps_match_next_task, 0, 0)
+    return ps_promote(ps_match_header(tokens, offsets, cursor, depth), depth, tasks)
+  }
+  if pg_is_word(tokens, offsets, cursor, "loop") {
+    push tasks pg_emit(ps_close_task, 112, 0)
+    push tasks pg_emit(ps_block_task, 0, 0)
+    return ps_promote(ps_loop_header(tokens, offsets, cursor, depth), depth, tasks)
+  }
+  if pg_is_word(tokens, offsets, cursor, "for") {
+    push tasks pg_emit(ps_close_task, 113, 0)
+    push tasks pg_emit(ps_block_task, 0, 0)
+    return ps_promote(ps_for_header(tokens, offsets, cursor, depth), depth, tasks)
+  }
+  if pg_is_word(tokens, offsets, cursor, "climb") {
+    if ps_second_kind(tokens, offsets, cursor) == 1 {
+      return ps_climb_step(tokens, offsets, cursor, depth)
+    }
+  }
+  return ps_promote(ps_simple(tokens, offsets, cursor, depth), depth, tasks)
+}
+
+fn ps_block_step(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64) -> ps_step {
+  if depth >= pg_depth_max { return ps_stopped(pg_depth_error(tokens, offsets, cursor)) }
+  let need_error_1 = pg_need_symbol(tokens, offsets, cursor, "{")
+  if need_error_1 != "" { return ps_stopped(need_error_1) }
+  var out: bytes<pg_output_bytes_max> = []
+  push out pg_begin(10, cursor)
+  push out pg_vec_begin()
+  var tasks: bytes<pg_tokens_bytes_max> = []
+  push tasks pg_emit(ps_block_next_task, cursor, 0)
+  return ps_advanced(cursor + 1, depth + 1, hex_of(out), hex_of(tasks))
+}
+
+fn ps_block_next(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64, at: u64) -> ps_step {
+  var out: bytes<pg_output_bytes_max> = []
+  var tasks: bytes<pg_tokens_bytes_max> = []
+  if pg_is_symbol(tokens, offsets, cursor, "}") {
+    let checked_depth = ps_assert(depth > 0, depth)
+    push out pg_vec_end()
+    push out pg_end(10)
+    return ps_advanced(cursor + 1, checked_depth - 1, hex_of(out), hex_of(tasks))
+  }
+  if pg_kind(tokens, offsets, cursor) == 5 {
+    return ps_stopped(pg_error(tokens, offsets, at, "block is not closed before the end of the file"))
+  }
+  push tasks pg_emit(ps_block_next_task, at, 0)
+  push tasks pg_emit(ps_statement_task, 0, 0)
+  return ps_advanced(cursor, depth, hex_of(out), hex_of(tasks))
+}
+
+fn ps_if_after(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64) -> ps_step {
+  var out: bytes<pg_output_bytes_max> = []
+  var tasks: bytes<pg_tokens_bytes_max> = []
+  if not pg_is_word(tokens, offsets, cursor, "else") {
+    push out pg_option(false)
+    push out pg_end(110)
+    let checked_depth = ps_assert(depth > 0, depth)
+    return ps_advanced(cursor, checked_depth - 1, hex_of(out), hex_of(tasks))
+  }
+  push out pg_option(true)
+  let current = cursor + 1
+  if pg_is_word(tokens, offsets, current, "if") {
+    push out pg_begin(10, cursor)
+    push out pg_vec_begin()
+    push tasks pg_emit(ps_if_nested_finish_task, 0, 0)
+    push tasks pg_emit(ps_statement_task, 0, 0)
+  } else {
+    push tasks pg_emit(ps_if_finish_task, 0, 0)
+    push tasks pg_emit(ps_block_task, 0, 0)
+  }
+  return ps_advanced(current, depth, hex_of(out), hex_of(tasks))
+}
+
+fn ps_if_finish(cursor: u64, depth: u64, nested: bool) -> ps_step {
+  var out: bytes<pg_output_bytes_max> = []
+  var tasks: bytes<pg_tokens_bytes_max> = []
+  if nested {
+    push out pg_vec_end()
+    push out pg_end(10)
+  }
+  push out pg_end(110)
+  let checked_depth = ps_assert(depth > 0, depth)
+  return ps_advanced(cursor, checked_depth - 1, hex_of(out), hex_of(tasks))
+}
+
+fn ps_match_arm(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64) -> pg_result {
+  var current = cursor
+  var out: bytes<pg_output_bytes_max> = []
+  push out pg_begin(119, pg_absent)
+  match ps_pattern(tokens, offsets, current, depth) {
+    pg_failed(error) => { return pg_failed(error) }
+    pg_passed(after, encoded_payload_3) => { let value: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_payload_3) current = ps_progress(current, after) push out value }
+  }
+  let need_error_1 = pg_need_symbol(tokens, offsets, current, "=>")
+  if need_error_1 != "" { return pg_failed(need_error_1) }
+  return pg_passed(current + 1, hex_of(out))
+}
+
+fn ps_match_next(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64) -> ps_step {
+  var out: bytes<pg_output_bytes_max> = []
+  var tasks: bytes<pg_tokens_bytes_max> = []
+  if pg_is_symbol(tokens, offsets, cursor, "}") {
+    push out pg_vec_end()
+    push out pg_end(111)
+    return ps_advanced(cursor + 1, depth, hex_of(out), hex_of(tasks))
+  }
+  push tasks pg_emit(ps_match_after_task, 0, 0)
+  push tasks pg_emit(ps_block_task, 0, 0)
+  return ps_promote(ps_match_arm(tokens, offsets, cursor, depth), depth, tasks)
+}
+
+fn ps_match_after(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64) -> ps_step {
+  var out: bytes<pg_output_bytes_max> = []
+  var tasks: bytes<pg_tokens_bytes_max> = []
+  push out pg_end(119)
+  push tasks pg_emit(ps_match_next_task, 0, 0)
+  var current = cursor
+  if pg_is_symbol(tokens, offsets, current, ",") { current = current + 1 }
+  return ps_advanced(current, depth, hex_of(out), hex_of(tasks))
+}
+
+fn ps_climb_step(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64) -> ps_step {
+  match ps_climb_header(tokens, offsets, cursor, depth) {
+    pg_failed(error) => { return ps_stopped(error) }
+    pg_passed(after, encoded_payload_2) => { let value: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_payload_2)
+      let checked = ps_assert(len(value) >= ps_task_bytes, len(value))
+      let missing = ps_word(value, 0)
+      let name = ps_word(value, ps_word_bytes)
+      var out: bytes<pg_output_bytes_max> = []
+      push out slice(value, ps_task_bytes, checked)
+      var tasks: bytes<pg_tokens_bytes_max> = []
+      push tasks pg_emit(ps_climb_finish_task, name, missing)
+      push tasks pg_emit(ps_climb_measure_task, 0, 0)
+      push tasks pg_emit(ps_block_task, 0, 0)
+      return ps_advanced(after, depth, hex_of(out), hex_of(tasks))
+    }
+  }
+}
+
+fn ps_climb_measure(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64) -> ps_step {
+  let need_error_1 = pg_need_word(tokens, offsets, cursor, "measure")
+  if need_error_1 != "" { return ps_stopped(need_error_1) }
+  match ps_climb_param(tokens, offsets, cursor + 1, depth, "measure") {
+    pg_failed(error) => { return ps_stopped(error) }
+    pg_passed(after, encoded_payload_1) => { let value: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_payload_1)
+      var out: bytes<pg_output_bytes_max> = []
+      push out pg_end(129)
+      push out value
+      var tasks: bytes<pg_tokens_bytes_max> = []
+      push tasks pg_emit(ps_block_task, 0, 0)
+      return ps_advanced(after, depth, hex_of(out), hex_of(tasks))
+    }
+  }
+}
+
+fn ps_climb_finish(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64, name: u64, missing: u64) -> ps_step {
+  let need_error_1 = pg_need_symbol(tokens, offsets, cursor, "}")
+  if need_error_1 != "" { return ps_stopped(need_error_1) }
+  if missing != 0 {
+    var clause = "ledger"
+    if missing == 2 { clause = "cycles" }
+    if missing == 3 { clause = "trials" }
+    if missing == 4 { clause = "accept" }
+    if missing == 5 { clause = "metric" }
+    return ps_stopped(pg_error(tokens, offsets, name, "climb '" ++ pg_name_text(tokens, offsets, name) ++ "' needs a '" ++ clause ++ "' clause"))
+  }
+  var out: bytes<pg_output_bytes_max> = []
+  var tasks: bytes<pg_tokens_bytes_max> = []
+  push out pg_end(129)
+  push out pg_end(117)
+  return ps_advanced(cursor + 1, depth, hex_of(out), hex_of(tasks))
+}
+
+fn ps_machine_step(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64, task: u64, first: u64, second: u64) -> ps_step {
+  if task == ps_block_task { return ps_block_step(tokens, offsets, cursor, depth) }
+  if task == ps_statement_task { return ps_statement_step(tokens, offsets, cursor, depth) }
+  if task == ps_block_next_task { return ps_block_next(tokens, offsets, cursor, depth, first) }
+  if task == ps_if_after_task { return ps_if_after(tokens, offsets, cursor, depth) }
+  if task == ps_if_finish_task { return ps_if_finish(cursor, depth, false) }
+  if task == ps_if_nested_finish_task { return ps_if_finish(cursor, depth, true) }
+  if task == ps_match_next_task { return ps_match_next(tokens, offsets, cursor, depth) }
+  if task == ps_match_after_task { return ps_match_after(tokens, offsets, cursor, depth) }
+  if task == ps_climb_measure_task { return ps_climb_measure(tokens, offsets, cursor, depth) }
+  if task == ps_climb_finish_task { return ps_climb_finish(tokens, offsets, cursor, depth, first, second) }
+  let checked = ps_assert(task == ps_close_task, first)
+  var out: bytes<pg_output_bytes_max> = []
+  var tasks: bytes<pg_tokens_bytes_max> = []
+  push out pg_end(checked)
+  return ps_advanced(cursor, depth, hex_of(out), hex_of(tasks))
+}
+
+fn pg_block(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, cursor: u64, depth: u64) -> pg_result {
+  var tasks: bytes<pg_tokens_bytes_max> = []
+  push tasks pg_emit(ps_block_task, 0, 0)
+  var out: bytes<pg_output_bytes_max> = []
+  var current = cursor
+  var nesting = depth
+  let stack_capacity = ps_assert(ps_tasks_bytes_max == (pg_depth_max * ps_tasks_per_depth + ps_tasks_slack) * ps_task_bytes, ps_tasks_bytes_max)
+  let visit_capacity = ps_assert(ps_visits_max == pg_tokens_max * ps_visits_per_token, ps_visits_max)
+  let count = len(offsets) / ps_word_bytes
+  let visits_max = ps_assert(count <= pg_tokens_max, count) * ps_visits_per_token
+  let checked_visits = ps_assert(visits_max <= visit_capacity, visits_max)
+  loop visit below ps_visits_max while len(tasks) > 0 and visit < checked_visits {
+    let checked_size = ps_assert(len(tasks) % ps_task_bytes == 0, len(tasks))
+    let start = ps_assert(checked_size >= ps_task_bytes, checked_size) - ps_task_bytes
+    let task = pg_word_value(tasks, start)
+    let first = pg_word_value(tasks, start + ps_word_bytes)
+    let second = pg_word_value(tasks, start + ps_word_bytes * 2)
+    tasks = slice(tasks, 0, start)
+    current = ps_assert(current < count, current)
+    match ps_machine_step(tokens, offsets, current, nesting, task, first, second) {
+      ps_stopped(error) => { return pg_failed(error) }
+      ps_advanced(after, next_depth, encoded_events, encoded_pending) => {
+        let value: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_events)
+        let pending: bytes<pg_tokens_bytes_max> = bytes_of_hex(encoded_pending)
+        current = ps_assert(after >= current, after)
+        current = ps_assert(current < count, current)
+        nesting = ps_assert(next_depth <= pg_depth_max, next_depth)
+        let pending_size = ps_assert(len(pending) % ps_task_bytes == 0, len(pending))
+        if len(tasks) + pending_size > stack_capacity { return pg_failed("bound statement continuation bytes") }
+        if len(out) + len(value) > pg_output_bytes_max { return pg_failed("bound statement output bytes") }
+        push tasks pending
+        push out value
+      }
+    }
+  }
+  if len(tasks) != 0 { return pg_failed("bound statement visits") }
+  nesting = ps_assert(nesting == depth, nesting)
+  current = ps_assert(current < count, current)
+  return pg_passed(current, hex_of(out))
+}

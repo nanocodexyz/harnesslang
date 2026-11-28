@@ -1,0 +1,366 @@
+harness front_parse_type
+
+const source_bytes_max: u64 = 131072
+const source_positions_max: u64 = 131073
+const tokens_bytes_max: u64 = 2752525
+const encoded_bytes_max: u64 = 5505053
+const encoded_conversion_bytes_max: u64 = 16515159
+const nesting_depth_max: u64 = 64
+const token_header_bytes: u64 = 13
+const word_bytes: u64 = 4
+const number_bytes: u64 = 8
+const byte_radix: u64 = 256
+const hex_radix: u64 = 16
+const decimal_radix: u64 = 10
+const decimal_digits_max: u64 = 20
+const arena_header_bytes: u64 = 8
+const arena_node_bytes: u64 = 21
+const arena_bytes_max: u64 = 1352
+const arena_result_bytes_max: u64 = 2707
+const absent: u64 = 4294967295
+const token_name: u64 = 1
+const token_number: u64 = 2
+const token_text: u64 = 3
+const token_symbol: u64 = 4
+const token_end: u64 = 5
+const named_type: u64 = 1
+const list_type: u64 = 2
+const known_type: u64 = 3
+const maybe_type: u64 = 4
+const blob_type: u64 = 5
+const bytes_type: u64 = 6
+const error_type: u64 = 1
+const error_type_keyword: u64 = 2
+const error_less: u64 = 3
+const error_list_capacity: u64 = 4
+const error_comma: u64 = 5
+const error_bound_number: u64 = 6
+const error_bound_keyword: u64 = 7
+const error_bound: u64 = 8
+const error_greater: u64 = 9
+const error_depth: u64 = 10
+const error_trailing: u64 = 11
+
+type leaf_result = rejected(u64, u64) | accepted(u64, u64)
+
+tool read_file(file_path: text) -> text effect none
+tool write_bytes(file_path: text, hex: text) -> text effect idempotent
+
+fn expect(condition: bool, value: u64) -> u64 {
+  var divisor = 0
+  if condition { divisor = 1 }
+  return value / divisor
+}
+
+fn decimal(value: u64) -> text {
+  var reversed: bytes<decimal_digits_max> = []
+  var rest = value
+  push reversed '0' + rest % decimal_radix
+  rest = rest / decimal_radix
+  loop digit below decimal_digits_max while rest > 0 {
+    push reversed '0' + rest % decimal_radix
+    rest = rest / decimal_radix
+  }
+  var out: bytes<decimal_digits_max> = []
+  loop digit below decimal_digits_max while digit < len(reversed) {
+    push out reversed[len(reversed) - 1 - digit]
+  }
+  return text_of(out)
+}
+
+fn word(tokens: bytes<tokens_bytes_max>, at: u64) -> u64 {
+  let start = expect(at <= len(tokens), at)
+  let checked = expect(word_bytes <= len(tokens) - start, start)
+  var value = 0
+  var scale = 1
+  loop byte below word_bytes {
+    value = value + tokens[checked + byte] * scale
+    scale = scale * byte_radix
+  }
+  return value
+}
+
+fn word_out(value: u64) -> bytes<word_bytes> {
+  var rest = expect(value <= absent, value)
+  var out: bytes<word_bytes> = []
+  loop byte below word_bytes {
+    push out rest % byte_radix
+    rest = rest / byte_radix
+  }
+  return out
+}
+
+fn next(tokens: bytes<tokens_bytes_max>, at: u64) -> u64 {
+  return at + token_header_bytes + word(tokens, at + 1 + word_bytes * 2)
+}
+
+fn failure(tokens: bytes<tokens_bytes_max>, at: u64, category: u64) -> text {
+  return "error " ++ decimal(word(tokens, at + 1)) ++ " " ++ decimal(word(tokens, at + 1 + word_bytes)) ++ " " ++ decimal(category)
+}
+
+fn matches(tokens: bytes<tokens_bytes_max>, at: u64, kind: u64, expected: text) -> bool {
+  if tokens[at] != kind { return false }
+  let other: bytes<source_bytes_max> = bytes_of(expected)
+  if word(tokens, at + 1 + word_bytes * 2) != len(other) { return false }
+  var same = true
+  loop byte below source_bytes_max while byte < len(other) and same {
+    same = tokens[at + token_header_bytes + byte] == other[byte]
+  }
+  return same
+}
+
+fn keyword(tokens: bytes<tokens_bytes_max>, at: u64) -> bool {
+  return matches(tokens, at, token_name, "harness") or matches(tokens, at, token_name, "code") or matches(tokens, at, token_name, "const") or matches(tokens, at, token_name, "type") or matches(tokens, at, token_name, "tool") or matches(tokens, at, token_name, "model") or matches(tokens, at, token_name, "state") or matches(tokens, at, token_name, "on") or matches(tokens, at, token_name, "let") or matches(tokens, at, token_name, "push") or matches(tokens, at, token_name, "clear") or matches(tokens, at, token_name, "keep") or matches(tokens, at, token_name, "if") or matches(tokens, at, token_name, "else") or matches(tokens, at, token_name, "match") or matches(tokens, at, token_name, "loop") or matches(tokens, at, token_name, "for") or matches(tokens, at, token_name, "return") or matches(tokens, at, token_name, "true") or matches(tokens, at, token_name, "false") or matches(tokens, at, token_name, "and") or matches(tokens, at, token_name, "or") or matches(tokens, at, token_name, "not") or matches(tokens, at, token_name, "list") or matches(tokens, at, token_name, "effect") or matches(tokens, at, token_name, "invariant") or matches(tokens, at, token_name, "requires")
+}
+
+fn hexadecimal(byte: u64) -> bool {
+  return (byte >= '0' and byte <= '9') or (byte >= 'a' and byte <= 'f') or (byte >= 'A' and byte <= 'F')
+}
+
+fn envelope(input: text) -> text {
+  if len(input) > encoded_bytes_max { return "bound tokens_bytes_max" }
+  let encoded: bytes<encoded_conversion_bytes_max> = bytes_of(input)
+  if len(encoded) > encoded_bytes_max { return "bound tokens_bytes_max" }
+  if len(encoded) < 3 { return "invalid canonical tokens" }
+  if encoded[0] != 'o' or encoded[1] != 'k' or encoded[2] != ' ' { return "invalid canonical tokens" }
+  if (len(encoded) - 3) % 2 != 0 { return "invalid canonical tokens" }
+  var valid = true
+  loop byte below encoded_bytes_max while byte + 3 < len(encoded) and valid {
+    valid = hexadecimal(encoded[byte + 3])
+  }
+  if not valid { return "invalid canonical tokens" }
+  return ""
+}
+
+fn canonical_name(tokens: bytes<tokens_bytes_max>, start: u64, end: u64) -> bool {
+  if start == end { return false }
+  var valid = true
+  loop byte below source_bytes_max while start + byte < end and valid {
+    let current = tokens[start + byte]
+    let letter = (current >= 'a' and current <= 'z') or (current >= 'A' and current <= 'Z') or current == '_'
+    let digit = current >= '0' and current <= '9'
+    valid = letter or (byte != 0 and digit)
+  }
+  return valid
+}
+
+fn canonical_text(tokens: bytes<tokens_bytes_max>, start: u64, end: u64) -> bool {
+  var continuation = 0
+  var low = 128
+  var high = 191
+  var valid = true
+  loop byte below source_bytes_max while start + byte < end and valid {
+    let current = tokens[start + byte]
+    if continuation != 0 {
+      valid = current >= low and current <= high
+      continuation = continuation - 1
+      low = 128
+      high = 191
+    } else {
+      if current >= 128 {
+        if current >= 194 and current <= 223 {
+          continuation = 1
+        } else {
+          if current >= 224 and current <= 239 {
+            continuation = 2
+            if current == 224 { low = 160 }
+            if current == 237 { high = 159 }
+          } else {
+            if current >= 240 and current <= 244 {
+              continuation = 3
+              if current == 240 { low = 144 }
+              if current == 244 { high = 143 }
+            } else { valid = false }
+          }
+        }
+      }
+    }
+  }
+  return valid and continuation == 0
+}
+
+fn canonical_symbol(tokens: bytes<tokens_bytes_max>, at: u64) -> bool {
+  return matches(tokens, at, token_symbol, "{") or matches(tokens, at, token_symbol, "}") or matches(tokens, at, token_symbol, "(") or matches(tokens, at, token_symbol, ")") or matches(tokens, at, token_symbol, "<") or matches(tokens, at, token_symbol, "<=") or matches(tokens, at, token_symbol, ">") or matches(tokens, at, token_symbol, ">=") or matches(tokens, at, token_symbol, ",") or matches(tokens, at, token_symbol, ":") or matches(tokens, at, token_symbol, "=") or matches(tokens, at, token_symbol, "==") or matches(tokens, at, token_symbol, "!=") or matches(tokens, at, token_symbol, "->") or matches(tokens, at, token_symbol, "=>") or matches(tokens, at, token_symbol, "+") or matches(tokens, at, token_symbol, "++") or matches(tokens, at, token_symbol, "-") or matches(tokens, at, token_symbol, "*") or matches(tokens, at, token_symbol, "/") or matches(tokens, at, token_symbol, "%") or matches(tokens, at, token_symbol, "[") or matches(tokens, at, token_symbol, "]") or matches(tokens, at, token_symbol, ".") or matches(tokens, at, token_symbol, "|")
+}
+
+fn canonical_record(tokens: bytes<tokens_bytes_max>, at: u64) -> bool {
+  if at > len(tokens) { return false }
+  if len(tokens) - at < token_header_bytes { return false }
+  let kind = tokens[at]
+  if kind < token_name or kind > token_end { return false }
+  let line = word(tokens, at + 1)
+  let column = word(tokens, at + 1 + word_bytes)
+  if line == 0 or line > source_positions_max { return false }
+  if column == 0 or column > source_positions_max { return false }
+  let size = word(tokens, at + 1 + word_bytes * 2)
+  if size > source_bytes_max { return false }
+  if size > len(tokens) - at - token_header_bytes { return false }
+  if kind == token_number { return size == number_bytes }
+  if kind == token_end { return size == 0 }
+  let start = at + token_header_bytes
+  if kind == token_name { return canonical_name(tokens, start, start + size) }
+  if kind == token_symbol { return canonical_symbol(tokens, at) }
+  return canonical_text(tokens, start, start + size)
+}
+
+fn canonical_tokens(tokens: bytes<tokens_bytes_max>) -> text {
+  var at = 0
+  var ended = false
+  loop token below source_positions_max while at < len(tokens) and not ended {
+    if not canonical_record(tokens, at) { return "invalid canonical tokens" }
+    ended = tokens[at] == token_end
+    at = next(tokens, at)
+  }
+  if not ended {
+    if at < len(tokens) { return "bound source_bytes_max" }
+    return "invalid canonical tokens"
+  }
+  if at != len(tokens) { return "invalid canonical tokens" }
+  return ""
+}
+
+fn name_error(tokens: bytes<tokens_bytes_max>, at: u64, bound: bool) -> u64 {
+  if bound {
+    if tokens[at] == token_number { return error_bound_number }
+    if tokens[at] != token_name { return error_bound }
+    if keyword(tokens, at) { return error_bound_keyword }
+  } else {
+    if tokens[at] != token_name { return error_type }
+    if keyword(tokens, at) { return error_type_keyword }
+  }
+  return 0
+}
+
+fn type_kind(tokens: bytes<tokens_bytes_max>, at: u64) -> u64 {
+  if matches(tokens, at, token_name, "list") { return list_type }
+  if tokens[at] != token_end {
+    if matches(tokens, next(tokens, at), token_symbol, "<") {
+      if matches(tokens, at, token_name, "known") { return known_type }
+      if matches(tokens, at, token_name, "maybe") { return maybe_type }
+      if matches(tokens, at, token_name, "blob") { return blob_type }
+      if matches(tokens, at, token_name, "bytes") { return bytes_type }
+    }
+  }
+  return named_type
+}
+
+fn leaf(tokens: bytes<tokens_bytes_max>, at: u64, kind: u64) -> leaf_result {
+  if kind == named_type {
+    let category = name_error(tokens, at, false)
+    if category != 0 { return rejected(at, category) }
+    return accepted(next(tokens, at), at)
+  }
+  let capacity = next(tokens, next(tokens, at))
+  let category = name_error(tokens, capacity, true)
+  if category != 0 { return rejected(capacity, category) }
+  let close = next(tokens, capacity)
+  if not matches(tokens, close, token_symbol, ">") { return rejected(close, error_greater) }
+  return accepted(next(tokens, close), capacity)
+}
+
+fn node(tokens: bytes<tokens_bytes_max>, kind: u64, head: u64, capacity: u64, child: u64) -> bytes<arena_node_bytes> {
+  let checked_kind = expect(kind >= named_type and kind <= bytes_type, kind)
+  let checked_child = expect(child == absent or child < nesting_depth_max, child)
+  var out: bytes<arena_node_bytes> = []
+  push out checked_kind
+  push out word_out(word(tokens, head + 1))
+  push out word_out(word(tokens, head + 1 + word_bytes))
+  push out word_out(head)
+  push out word_out(capacity)
+  push out word_out(checked_child)
+  let checked = expect(len(out) == arena_node_bytes, 0)
+  return slice(out, checked, len(out))
+}
+
+fn arena_result(nodes: bytes<arena_bytes_max>, count: u64) -> text {
+  let checked_count = expect(count > 0 and count <= nesting_depth_max, count)
+  let checked_size = expect(len(nodes) == checked_count * arena_node_bytes, len(nodes))
+  var out: bytes<arena_bytes_max> = []
+  push out word_out(checked_count)
+  push out word_out(checked_count - 1)
+  push out slice(nodes, 0, checked_size)
+  let checked = expect(len(out) == arena_header_bytes + checked_size, 0)
+  return "ok " ++ hex_of(slice(out, checked, len(out)))
+}
+
+fn parse_tokens(tokens: bytes<tokens_bytes_max>) -> text {
+  var opened: list<u64, nesting_depth_max> = []
+  var at = 0
+  var nodes: bytes<arena_bytes_max> = []
+  var count = 0
+  var complete = false
+  loop depth below nesting_depth_max while not complete {
+    let kind = type_kind(tokens, at)
+    if kind == list_type or kind == known_type or kind == maybe_type {
+      let less = next(tokens, at)
+      if not matches(tokens, less, token_symbol, "<") { return failure(tokens, less, error_less) }
+      push opened at
+      at = next(tokens, less)
+    } else {
+      match leaf(tokens, at, kind) {
+        rejected(where, category) => { return failure(tokens, where, category) }
+        accepted(end, capacity) => {
+          push nodes node(tokens, kind, at, capacity, absent)
+          count = count + 1
+          at = end
+          complete = true
+        }
+      }
+    }
+  }
+  if not complete { return failure(tokens, at, error_depth) }
+  var depth = len(opened)
+  loop frame below nesting_depth_max while depth > 0 {
+    depth = depth - 1
+    let head = opened[depth]
+    let kind = type_kind(tokens, head)
+    var capacity = absent
+    if kind == list_type {
+      if matches(tokens, at, token_symbol, ">") { return failure(tokens, at, error_list_capacity) }
+      if not matches(tokens, at, token_symbol, ",") { return failure(tokens, at, error_comma) }
+      at = next(tokens, at)
+      let category = name_error(tokens, at, true)
+      if category != 0 { return failure(tokens, at, category) }
+      capacity = at
+      at = next(tokens, at)
+    }
+    if not matches(tokens, at, token_symbol, ">") { return failure(tokens, at, error_greater) }
+    at = next(tokens, at)
+    push nodes node(tokens, kind, head, capacity, count - 1)
+    count = count + 1
+  }
+  let checked = expect(depth == 0, count)
+  if tokens[at] != token_end { return failure(tokens, at, error_trailing) }
+  return arena_result(nodes, checked)
+}
+
+fn parse(input: text) -> text {
+  let encoded_error = envelope(input)
+  if encoded_error != "" { return encoded_error }
+  let tokens: bytes<tokens_bytes_max> = bytes_of_hex(after(input, " "))
+  let token_error = canonical_tokens(tokens)
+  if token_error != "" { return token_error }
+  return parse_tokens(tokens)
+}
+
+fn hex_result(result: text) -> text {
+  let encoded: bytes<arena_result_bytes_max> = bytes_of(result)
+  return hex_of(encoded)
+}
+
+on parse(input: text) -> text {
+  return parse(input)
+}
+
+on compile(input_path: text, output_path: text) -> text {
+  match read_file(input_path) {
+    ok(input) => {
+      let result = parse(input)
+      match write_bytes(output_path, hex_result(result)) {
+        ok(written) => { return written }
+        failed(error) => { return error }
+      }
+    }
+    failed(error) => { return error }
+  }
+}

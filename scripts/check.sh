@@ -431,6 +431,8 @@ queue rules rules
 queue check-config scripts/check-config-drill.sh
 queue shared-host node scripts/check-shared-host.mjs
 queue bootstrap-front scripts/bootstrap-front.sh
+queue bootstrap-parse scripts/bootstrap-parse.sh
+queue bootstrap-program scripts/bootstrap-program.sh
 queue climb-defaults python3 -B scripts/climb_defaults.py --host hosts/native/target/release/hl-host
 queue cascade python3 -B scripts/fixtures/cascade_drill.py --out "$(mktemp -d "$PWD/output/cascade.XXXXXXXX")"
 queue examples examples_pass

@@ -1,0 +1,766 @@
+harness front_parse_expr
+
+const source_bytes_max: u64 = 131072
+const tokens_max: u64 = 131073
+const tokens_bytes_max: u64 = 2752525
+const input_bytes_max: u64 = 5505053
+const input_conversion_bytes_max: u64 = 16515159
+const arena_version: u64 = 1
+const edge_bytes: u64 = 16
+const change_bytes_max: u64 = 176
+const token_line: u64 = 1
+const token_column: u64 = 5
+const token_size: u64 = 9
+const word_bytes: u64 = 4
+const token_header_bytes: u64 = 13
+const byte_radix: u64 = 256
+const hex_radix: u64 = 16
+const decimal_radix: u64 = 10
+const decimal_digits_max: u64 = 20
+const keyword_bytes_max: u64 = 9
+const nesting_depth_max: u64 = 64
+const grammar_levels: u64 = 10
+const frame_words: u64 = 8
+const frame_bytes: u64 = 32
+const frames_bytes_max: u64 = 20800
+const offsets_bytes_max: u64 = 524292
+const nodes_bytes_max: u64 = 4194336
+const edges_bytes_max: u64 = 2097168
+const arena_bytes_max: u64 = 6291520
+const result_bytes_max: u64 = 12583043
+const visits_per_token: u64 = 64
+const visits_max: u64 = 8388672
+const missing: u64 = 4294967295
+const token_name: u64 = 1
+const token_number: u64 = 2
+const token_text: u64 = 3
+const token_symbol: u64 = 4
+const token_end: u64 = 5
+const level_expr: u64 = 1
+const level_with: u64 = 2
+const level_or: u64 = 3
+const level_and: u64 = 4
+const level_not: u64 = 5
+const level_comparison: u64 = 6
+const level_sum: u64 = 7
+const level_product: u64 = 8
+const level_postfix: u64 = 9
+const level_primary: u64 = 10
+const task_group: u64 = 11
+const task_call: u64 = 12
+const task_leave: u64 = 13
+const node_number: u64 = 1
+const node_text: u64 = 2
+const node_bool: u64 = 3
+const node_name: u64 = 4
+const node_member: u64 = 5
+const node_call: u64 = 6
+const node_binary: u64 = 7
+const node_not: u64 = 8
+const node_take: u64 = 9
+const node_with: u64 = 10
+const node_index: u64 = 11
+const node_empty: u64 = 12
+const edge_argument: u64 = 1
+const edge_setting: u64 = 2
+const error_expression: u64 = 1
+const error_name: u64 = 2
+const error_right_paren: u64 = 3
+const error_right_bracket: u64 = 4
+const error_colon: u64 = 5
+const error_right_brace: u64 = 6
+const error_most: u64 = 7
+const error_trailing: u64 = 8
+const error_nesting: u64 = 9
+
+tool read_file(file_path: text) -> text effect none
+tool write_bytes(file_path: text, hex: text) -> text effect idempotent
+
+fn decimal(value: u64) -> text {
+  var reversed: bytes<decimal_digits_max> = []
+  var rest = value
+  push reversed '0' + rest % decimal_radix
+  rest = rest / decimal_radix
+  loop digit below decimal_digits_max while rest > 0 {
+    push reversed '0' + rest % decimal_radix
+    rest = rest / decimal_radix
+  }
+  var out: bytes<decimal_digits_max> = []
+  loop digit below decimal_digits_max while digit < len(reversed) { push out reversed[len(reversed) - 1 - digit] }
+  return text_of(out)
+}
+
+fn expect(condition: bool, value: u64) -> u64 {
+  var divisor = 0
+  if condition { divisor = 1 }
+  return value / divisor
+}
+
+fn word(value: bytes<tokens_bytes_max>, at: u64) -> u64 {
+  let start = expect(at <= len(value), at)
+  let checked = expect(word_bytes <= len(value) - start, start)
+  var result = 0
+  var scale = 1
+  loop byte below word_bytes {
+    result = result + value[checked + byte] * scale
+    scale = scale * byte_radix
+  }
+  return result
+}
+
+fn change_word(value: bytes<change_bytes_max>, at: u64) -> u64 {
+  let start = expect(at <= len(value), at)
+  let checked = expect(word_bytes <= len(value) - start, start)
+  var result = 0
+  var scale = 1
+  loop byte below word_bytes {
+    result = result + value[checked + byte] * scale
+    scale = scale * byte_radix
+  }
+  return result
+}
+
+fn out_word(value: u64) -> bytes<word_bytes> {
+  var out: bytes<word_bytes> = []
+  var rest = expect(value <= missing, value)
+  loop byte below word_bytes {
+    push out rest % byte_radix
+    rest = rest / byte_radix
+  }
+  return out
+}
+
+fn record(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64) -> bytes<frame_bytes> {
+  var out: bytes<frame_bytes> = []
+  push out out_word(a)
+  push out out_word(b)
+  push out out_word(c)
+  push out out_word(d)
+  push out out_word(e)
+  push out out_word(f)
+  push out out_word(g)
+  push out out_word(h)
+  return out
+}
+
+fn frame(level: u64) -> bytes<frame_bytes> { return record(level, 0, missing, missing, 0, 0, 0, 0) }
+
+fn leaf(kind: u64, token: u64) -> bytes<frame_bytes> { return record(kind, token, missing, missing, missing, missing, missing, missing) }
+
+fn edge(owner: u64, role: u64, key: u64, child: u64) -> bytes<frame_bytes> {
+  var out: bytes<frame_bytes> = []
+  push out out_word(owner)
+  push out out_word(role)
+  push out out_word(key)
+  push out out_word(child)
+  return out
+}
+
+fn hexadecimal(byte: u64) -> bool {
+  return (byte >= '0' and byte <= '9') or (byte >= 'a' and byte <= 'f') or (byte >= 'A' and byte <= 'F')
+}
+
+fn input_valid(input: text) -> text {
+  if len(input) > input_bytes_max { return "bound input_bytes_max" }
+  let raw: bytes<input_conversion_bytes_max> = bytes_of(input)
+  if len(raw) > input_bytes_max { return "bound input_bytes_max" }
+  if len(raw) < 3 { return "invalid token envelope" }
+  if raw[0] != 'o' or raw[1] != 'k' or raw[2] != ' ' { return "invalid token envelope" }
+  if (len(raw) - 3) % 2 != 0 { return "invalid token hex" }
+  var valid = true
+  loop digit below input_bytes_max while digit + 3 < len(raw) and valid {
+    if not hexadecimal(raw[digit + 3]) { valid = false }
+  }
+  if not valid { return "invalid token hex" }
+  return ""
+}
+
+fn token_stream_valid(tokens: bytes<tokens_bytes_max>) -> text {
+  var at = 0
+  var count = 0
+  var ended = false
+  loop token below tokens_max while at < len(tokens) and not ended {
+    if len(tokens) - at < token_header_bytes { return "invalid token header" }
+    let kind = tokens[at]
+    let size = word(tokens, at + token_size)
+    if kind < token_name or kind > token_end { return "invalid token kind" }
+    if word(tokens, at + token_line) == 0 or word(tokens, at + token_column) == 0 { return "invalid token position" }
+    if size > source_bytes_max or size > len(tokens) - at - token_header_bytes { return "invalid token payload" }
+    if kind == token_number { if size != 8 { return "invalid number payload" } }
+    if kind == token_name or kind == token_symbol { if size == 0 { return "invalid empty token" } }
+    if kind == token_end {
+      if size != 0 { return "invalid end payload" }
+      ended = true
+    }
+    at = at + token_header_bytes + size
+    count = count + 1
+  }
+  if ended { if at != len(tokens) { return "invalid trailing tokens" } }
+  if at != len(tokens) { return "bound tokens_max" }
+  if not ended { return "invalid missing end" }
+  if count == 0 { return "invalid missing end" }
+  return ""
+}
+
+fn token_offsets(tokens: bytes<tokens_bytes_max>) -> bytes<tokens_bytes_max> {
+  var offsets: bytes<tokens_bytes_max> = []
+  var at = 0
+  loop token below tokens_max while at < len(tokens) {
+    push offsets out_word(at)
+    at = at + token_header_bytes + word(tokens, at + token_size)
+  }
+  return offsets
+}
+
+fn matches(tokens: bytes<tokens_bytes_max>, at: u64, expected: text) -> bool {
+  let raw: bytes<keyword_bytes_max> = bytes_of(expected)
+  let size = word(tokens, at + token_size)
+  if size != len(raw) { return false }
+  var same = true
+  loop byte below keyword_bytes_max while byte < size and same {
+    if tokens[at + token_header_bytes + byte] != raw[byte] { same = false }
+  }
+  return same
+}
+
+fn is_word(tokens: bytes<tokens_bytes_max>, at: u64, expected: text) -> bool {
+  if tokens[at] != token_name { return false }
+  return matches(tokens, at, expected)
+}
+
+fn is_symbol(tokens: bytes<tokens_bytes_max>, at: u64, expected: text) -> bool {
+  if tokens[at] != token_symbol { return false }
+  return matches(tokens, at, expected)
+}
+
+fn reserved(tokens: bytes<tokens_bytes_max>, at: u64) -> bool {
+  return is_word(tokens, at, "harness") or is_word(tokens, at, "code") or is_word(tokens, at, "const") or is_word(tokens, at, "type") or is_word(tokens, at, "tool") or is_word(tokens, at, "model") or is_word(tokens, at, "state") or is_word(tokens, at, "on") or is_word(tokens, at, "let") or is_word(tokens, at, "push") or is_word(tokens, at, "clear") or is_word(tokens, at, "keep") or is_word(tokens, at, "if") or is_word(tokens, at, "else") or is_word(tokens, at, "match") or is_word(tokens, at, "loop") or is_word(tokens, at, "for") or is_word(tokens, at, "return") or is_word(tokens, at, "true") or is_word(tokens, at, "false") or is_word(tokens, at, "and") or is_word(tokens, at, "or") or is_word(tokens, at, "not") or is_word(tokens, at, "list") or is_word(tokens, at, "effect") or is_word(tokens, at, "invariant") or is_word(tokens, at, "requires")
+}
+
+fn valid_name(tokens: bytes<tokens_bytes_max>, at: u64) -> bool {
+  if tokens[at] != token_name { return false }
+  return not reserved(tokens, at)
+}
+
+fn operator(tokens: bytes<tokens_bytes_max>, at: u64, level: u64) -> u64 {
+  if level == level_with { if is_word(tokens, at, "with") { return 15 } }
+  if level == level_or { if is_word(tokens, at, "or") { return 14 } }
+  if level == level_and { if is_word(tokens, at, "and") { return 13 } }
+  if level == level_comparison {
+    if is_symbol(tokens, at, "==") { return 7 }
+    if is_symbol(tokens, at, "!=") { return 8 }
+    if is_symbol(tokens, at, "<") { return 9 }
+    if is_symbol(tokens, at, "<=") { return 10 }
+    if is_symbol(tokens, at, ">") { return 11 }
+    if is_symbol(tokens, at, ">=") { return 12 }
+  }
+  if level == level_sum {
+    if is_symbol(tokens, at, "+") { return 1 }
+    if is_symbol(tokens, at, "-") { return 2 }
+    if is_symbol(tokens, at, "++") { return 6 }
+  }
+  if level == level_product {
+    if is_symbol(tokens, at, "*") { return 3 }
+    if is_symbol(tokens, at, "/") { return 4 }
+    if is_symbol(tokens, at, "%") { return 5 }
+  }
+  return 0
+}
+
+fn failure(tokens: bytes<tokens_bytes_max>, at: u64, category: u64) -> text {
+  return "error " ++ decimal(word(tokens, at + token_line)) ++ " " ++ decimal(word(tokens, at + token_column)) ++ " " ++ decimal(category)
+}
+
+fn arena_result(root: u64, nodes: bytes<nodes_bytes_max>, edges: bytes<edges_bytes_max>) -> text {
+  var out: bytes<arena_bytes_max> = []
+  push out out_word(arena_version)
+  push out out_word(root)
+  push out out_word(len(nodes) / frame_bytes)
+  push out out_word(len(edges) / edge_bytes)
+  push out nodes
+  push out edges
+  return "ok " ++ hex_of(out)
+}
+
+fn rejection(at: u64, category: u64) -> bytes<change_bytes_max> {
+  var out: bytes<change_bytes_max> = []
+  push out record(category, at, 0, 0, 0, 0, 0, 0)
+  return out
+}
+
+fn transition(current: u64, depth: u64, result: u64, frames: bytes<change_bytes_max>, nodes: bytes<change_bytes_max>, edges: bytes<change_bytes_max>) -> bytes<change_bytes_max> {
+  var out: bytes<change_bytes_max> = []
+  push out record(0, current, depth, result, len(frames), len(nodes), len(edges), 0)
+  push out frames
+  push out nodes
+  push out edges
+  return out
+}
+
+fn step_nesting(tokens: bytes<tokens_bytes_max>, offsets: bytes<tokens_bytes_max>, saved: bytes<tokens_bytes_max>, cursor: u64, nesting: u64, child: u64, node_count: u64) -> bytes<change_bytes_max> {
+  var frames: bytes<change_bytes_max> = []
+  var nodes: bytes<change_bytes_max> = []
+  var edges: bytes<change_bytes_max> = []
+  var current = cursor
+  var depth = nesting
+  var result = child
+  let at = word(offsets, current * word_bytes)
+  let task = word(saved, 0 * word_bytes)
+  if task == level_expr {
+    if depth >= nesting_depth_max { return rejection(at, error_nesting) }
+    depth = depth + 1
+    push frames frame(task_leave)
+    push frames frame(level_with)
+  } else {
+    depth = expect(depth > 0, depth)
+    depth = depth - 1
+  }
+  return transition(current, depth, result, frames, nodes, edges)
+}
+
+fn step_not(tokens: bytes<tokens_bytes_max>, offsets: bytes<tokens_bytes_max>, saved: bytes<tokens_bytes_max>, cursor: u64, nesting: u64, child: u64, node_count: u64) -> bytes<change_bytes_max> {
+  var frames: bytes<change_bytes_max> = []
+  var nodes: bytes<change_bytes_max> = []
+  var edges: bytes<change_bytes_max> = []
+  var current = cursor
+  var depth = nesting
+  var result = child
+  let at = word(offsets, current * word_bytes)
+  let phase = word(saved, 1 * word_bytes)
+  let pending = word(saved, 3 * word_bytes)
+  var emitted: bytes<frame_bytes> = []
+  if phase == 1 {
+    emitted = record(node_not, pending, result, missing, missing, missing, missing, missing)
+    depth = expect(depth > 0, depth)
+    depth = depth - 1
+  } else {
+    if is_word(tokens, at, "not") {
+      if depth >= nesting_depth_max { return rejection(at, error_nesting) }
+      depth = depth + 1
+      push frames record(level_not, 1, missing, current, 0, 0, 0, 0)
+      push frames frame(level_not)
+      current = current + 1
+    } else { push frames frame(level_comparison) }
+  }
+  if len(emitted) > 0 {
+    push nodes emitted
+    result = node_count + len(nodes) / frame_bytes - 1
+  }
+  return transition(current, depth, result, frames, nodes, edges)
+}
+
+fn step_chain(tokens: bytes<tokens_bytes_max>, offsets: bytes<tokens_bytes_max>, saved: bytes<tokens_bytes_max>, cursor: u64, nesting: u64, child: u64, node_count: u64) -> bytes<change_bytes_max> {
+  var frames: bytes<change_bytes_max> = []
+  var nodes: bytes<change_bytes_max> = []
+  var edges: bytes<change_bytes_max> = []
+  var current = cursor
+  var depth = nesting
+  var result = child
+  let at = word(offsets, current * word_bytes)
+  let task = word(saved, 0 * word_bytes)
+  let phase = word(saved, 1 * word_bytes)
+  let left = word(saved, 2 * word_bytes)
+  let pending = word(saved, 3 * word_bytes)
+  let entered = word(saved, 4 * word_bytes)
+  if phase == 0 {
+    push frames record(task, 1, missing, missing, 0, 0, 0, 0)
+    push frames frame(task + 1)
+  } else {
+    var next_left = result
+    if phase == 2 {
+      let where = word(offsets, pending * word_bytes)
+      let opcode = operator(tokens, where, task)
+      if task == level_with {
+        push nodes record(node_with, pending, left, result, missing, missing, missing, missing)
+      } else { push nodes record(node_binary, pending, opcode, left, result, missing, missing, missing) }
+      next_left = node_count + len(nodes) / frame_bytes - 1
+      result = next_left
+    }
+    let opcode = operator(tokens, at, task)
+    let single = task == level_with or task == level_comparison
+    if opcode != 0 and not (single and phase == 2) {
+      var next_entered = entered
+      if not single {
+        if depth >= nesting_depth_max { return rejection(at, error_nesting) }
+        depth = depth + 1
+        next_entered = next_entered + 1
+      }
+      push frames record(task, 2, next_left, current, next_entered, 0, 0, 0)
+      push frames frame(task + 1)
+      current = current + 1
+    } else {
+      depth = expect(depth >= entered, depth)
+      depth = depth - entered
+    }
+  }
+  return transition(current, depth, result, frames, nodes, edges)
+}
+
+fn step_postfix(tokens: bytes<tokens_bytes_max>, offsets: bytes<tokens_bytes_max>, saved: bytes<tokens_bytes_max>, cursor: u64, nesting: u64, child: u64, node_count: u64) -> bytes<change_bytes_max> {
+  var frames: bytes<change_bytes_max> = []
+  var nodes: bytes<change_bytes_max> = []
+  var edges: bytes<change_bytes_max> = []
+  var current = cursor
+  var depth = nesting
+  var result = child
+  let at = word(offsets, current * word_bytes)
+  let task = word(saved, 0 * word_bytes)
+  let phase = word(saved, 1 * word_bytes)
+  let left = word(saved, 2 * word_bytes)
+  let pending = word(saved, 3 * word_bytes)
+  let entered = word(saved, 4 * word_bytes)
+  var emitted: bytes<frame_bytes> = []
+  if phase == 0 {
+    push frames record(task, 1, missing, missing, 0, 0, 0, 0)
+    push frames frame(level_primary)
+  } else {
+    var next_left = result
+    var next_at = at
+    if phase == 2 {
+      if not is_symbol(tokens, at, "]") { return rejection(at, error_right_bracket) }
+      push nodes record(node_index, pending, left, result, missing, missing, missing, missing)
+      next_left = node_count + len(nodes) / frame_bytes - 1
+      result = next_left
+      current = current + 1
+      next_at = word(offsets, current * word_bytes)
+    }
+    if is_symbol(tokens, next_at, ".") or is_symbol(tokens, next_at, "[") {
+      if depth >= nesting_depth_max { return rejection(next_at, error_nesting) }
+      depth = depth + 1
+      if is_symbol(tokens, next_at, "[") {
+        push frames record(task, 2, next_left, current, entered + 1, 0, 0, 0)
+        push frames frame(level_expr)
+        current = current + 1
+      } else {
+        current = current + 1
+        let field_at = word(offsets, current * word_bytes)
+        if tokens[field_at] != token_name { return rejection(field_at, error_name) }
+        emitted = record(node_member, current, next_left, current, missing, missing, missing, missing)
+        current = current + 1
+        push frames record(task, 1, missing, missing, entered + 1, 0, 0, 0)
+      }
+    } else {
+      depth = expect(depth >= entered, depth)
+      depth = depth - entered
+    }
+  }
+  if len(emitted) > 0 {
+    push nodes emitted
+    result = node_count + len(nodes) / frame_bytes - 1
+  }
+  return transition(current, depth, result, frames, nodes, edges)
+}
+
+fn step_primary(tokens: bytes<tokens_bytes_max>, offsets: bytes<tokens_bytes_max>, saved: bytes<tokens_bytes_max>, cursor: u64, nesting: u64, child: u64, node_count: u64) -> bytes<change_bytes_max> {
+  var frames: bytes<change_bytes_max> = []
+  var nodes: bytes<change_bytes_max> = []
+  var edges: bytes<change_bytes_max> = []
+  var current = cursor
+  var depth = nesting
+  var result = child
+  let count = len(offsets) / word_bytes
+  let at = word(offsets, current * word_bytes)
+  var emitted: bytes<frame_bytes> = []
+  var second_at = at
+  if current + 1 < count { second_at = word(offsets, (current + 1) * word_bytes) }
+  if is_word(tokens, at, "take") and tokens[second_at] == token_name {
+    if not valid_name(tokens, second_at) { return rejection(second_at, error_name) }
+    emitted = record(node_take, current, current + 1, missing, missing, missing, missing, missing)
+    current = current + 2
+  } else { if tokens[at] == token_number {
+    emitted = leaf(node_number, current)
+    current = current + 1
+  } else { if tokens[at] == token_text {
+    emitted = leaf(node_text, current)
+    current = current + 1
+  } else { if is_word(tokens, at, "true") or is_word(tokens, at, "false") {
+    var truth = 0
+    if is_word(tokens, at, "true") { truth = 1 }
+    emitted = record(node_bool, current, truth, missing, missing, missing, missing, missing)
+    current = current + 1
+  } else { if is_symbol(tokens, at, "(") {
+    current = current + 1
+    push frames frame(task_group)
+    push frames frame(level_expr)
+  } else { if is_symbol(tokens, at, "[") {
+    if not is_symbol(tokens, second_at, "]") { return rejection(second_at, error_right_bracket) }
+    emitted = leaf(node_empty, current)
+    current = current + 2
+  } else { if tokens[at] == token_name {
+    if not valid_name(tokens, at) { return rejection(at, error_name) }
+    if is_symbol(tokens, second_at, "(") {
+      push frames record(task_call, 0, current, missing, missing, 0, 0, missing)
+      current = current + 2
+    } else {
+      emitted = leaf(node_name, current)
+      current = current + 1
+    }
+  } else { return rejection(at, error_expression) } } } } } } }
+  if len(emitted) > 0 {
+    push nodes emitted
+    result = node_count + len(nodes) / frame_bytes - 1
+  }
+  return transition(current, depth, result, frames, nodes, edges)
+}
+
+fn step_group(tokens: bytes<tokens_bytes_max>, offsets: bytes<tokens_bytes_max>, saved: bytes<tokens_bytes_max>, cursor: u64, nesting: u64, child: u64, node_count: u64) -> bytes<change_bytes_max> {
+  var frames: bytes<change_bytes_max> = []
+  var nodes: bytes<change_bytes_max> = []
+  var edges: bytes<change_bytes_max> = []
+  var current = cursor
+  var depth = nesting
+  var result = child
+  let at = word(offsets, current * word_bytes)
+  if not is_symbol(tokens, at, ")") { return rejection(at, error_right_paren) }
+  current = current + 1
+  return transition(current, depth, result, frames, nodes, edges)
+}
+
+fn step_call_children(tokens: bytes<tokens_bytes_max>, offsets: bytes<tokens_bytes_max>, saved: bytes<tokens_bytes_max>, cursor: u64, nesting: u64, child: u64, node_count: u64) -> bytes<change_bytes_max> {
+  var frames: bytes<change_bytes_max> = []
+  var nodes: bytes<change_bytes_max> = []
+  var edges: bytes<change_bytes_max> = []
+  var current = cursor
+  var depth = nesting
+  var result = child
+  let at = word(offsets, current * word_bytes)
+  let phase = word(saved, 1 * word_bytes)
+  let left = word(saved, 2 * word_bytes)
+  let pending = word(saved, 3 * word_bytes)
+  let entered = word(saved, 4 * word_bytes)
+  let fifth = word(saved, 5 * word_bytes)
+  let sixth = word(saved, 6 * word_bytes)
+  let seventh = word(saved, 7 * word_bytes)
+  var call_phase = phase
+  var argument_count = fifth
+  var setting_count = sixth
+  var mode_token = pending
+  var settings_token = entered
+  var next_at = at
+  if call_phase == 0 {
+    if is_symbol(tokens, at, ")") {
+      current = current + 1
+      call_phase = 2
+      next_at = word(offsets, current * word_bytes)
+    } else {
+      push frames record(task_call, 1, left, mode_token, settings_token, argument_count, setting_count, missing)
+      push frames frame(level_expr)
+    }
+  } else { if call_phase == 1 {
+    push edges edge(left, edge_argument, missing, result)
+    argument_count = argument_count + 1
+    if is_symbol(tokens, at, ",") {
+      current = current + 1
+      push frames record(task_call, 1, left, mode_token, settings_token, argument_count, setting_count, missing)
+      push frames frame(level_expr)
+    } else {
+      if not is_symbol(tokens, at, ")") { return rejection(at, error_right_paren) }
+      current = current + 1
+      call_phase = 2
+      next_at = word(offsets, current * word_bytes)
+    }
+  } else { if call_phase == 3 {
+    push edges edge(left, edge_setting, seventh, result)
+    setting_count = setting_count + 1
+    if is_symbol(tokens, at, ",") {
+      current = current + 1
+      call_phase = 4
+    } else {
+      if not is_symbol(tokens, at, "}") { return rejection(at, error_right_brace) }
+      current = current + 1
+      call_phase = 5
+    }
+  } } }
+  if call_phase == 2 or call_phase == 4 or call_phase == 5 {
+    push frames record(task_call, call_phase, left, mode_token, settings_token, argument_count, setting_count, seventh)
+  }
+  return transition(current, depth, result, frames, nodes, edges)
+}
+
+fn step_call_suffix(tokens: bytes<tokens_bytes_max>, offsets: bytes<tokens_bytes_max>, saved: bytes<tokens_bytes_max>, cursor: u64, nesting: u64, child: u64, node_count: u64) -> bytes<change_bytes_max> {
+  var frames: bytes<change_bytes_max> = []
+  var nodes: bytes<change_bytes_max> = []
+  var edges: bytes<change_bytes_max> = []
+  var current = cursor
+  var depth = nesting
+  var result = child
+  let count = len(offsets) / word_bytes
+  let at = word(offsets, current * word_bytes)
+  let phase = word(saved, 1 * word_bytes)
+  let left = word(saved, 2 * word_bytes)
+  let pending = word(saved, 3 * word_bytes)
+  let entered = word(saved, 4 * word_bytes)
+  let fifth = word(saved, 5 * word_bytes)
+  let sixth = word(saved, 6 * word_bytes)
+  let seventh = word(saved, 7 * word_bytes)
+  let argument_count_initial = fifth
+  var argument_count = argument_count_initial
+  let setting_count = sixth
+  var mode_token = pending
+  var settings_token = entered
+  var call_phase = phase
+  var next_at = at
+  if call_phase == 2 {
+    let callee_at = word(offsets, left * word_bytes)
+    if (is_word(tokens, callee_at, "wait") or is_word(tokens, callee_at, "hold")) and is_word(tokens, next_at, "at") {
+      current = current + 1
+      next_at = word(offsets, current * word_bytes)
+      if not is_word(tokens, next_at, "most") { return rejection(next_at, error_most) }
+      current = current + 1
+      next_at = word(offsets, current * word_bytes)
+      if not valid_name(tokens, next_at) { return rejection(next_at, error_name) }
+      push nodes leaf(node_name, current)
+      push edges edge(left, edge_argument, missing, node_count + len(nodes) / frame_bytes - 1)
+      argument_count = argument_count + 1
+      current = current + 1
+      next_at = word(offsets, current * word_bytes)
+    }
+    var second_at = next_at
+    if current + 1 < count { second_at = word(offsets, (current + 1) * word_bytes) }
+    if is_word(tokens, next_at, "mode") and tokens[second_at] == token_name {
+      if not valid_name(tokens, second_at) { return rejection(second_at, error_name) }
+      mode_token = current + 1
+      current = current + 2
+      next_at = word(offsets, current * word_bytes)
+    }
+    second_at = next_at
+    if current + 1 < count { second_at = word(offsets, (current + 1) * word_bytes) }
+    if is_word(tokens, next_at, "with") and is_symbol(tokens, second_at, "{") {
+      settings_token = current
+      current = current + 2
+      call_phase = 4
+    } else { call_phase = 5 }
+  }
+  push frames record(task_call, call_phase, left, mode_token, settings_token, argument_count, setting_count, seventh)
+  return transition(current, depth, result, frames, nodes, edges)
+}
+
+fn step_call_field(tokens: bytes<tokens_bytes_max>, offsets: bytes<tokens_bytes_max>, saved: bytes<tokens_bytes_max>, cursor: u64, nesting: u64, child: u64, node_count: u64) -> bytes<change_bytes_max> {
+  var frames: bytes<change_bytes_max> = []
+  var nodes: bytes<change_bytes_max> = []
+  var edges: bytes<change_bytes_max> = []
+  var current = cursor
+  var depth = nesting
+  var result = child
+  let at = word(offsets, current * word_bytes)
+  let phase = word(saved, 1 * word_bytes)
+  let left = word(saved, 2 * word_bytes)
+  let pending = word(saved, 3 * word_bytes)
+  let entered = word(saved, 4 * word_bytes)
+  let fifth = word(saved, 5 * word_bytes)
+  let sixth = word(saved, 6 * word_bytes)
+  var emitted: bytes<frame_bytes> = []
+  let argument_count = fifth
+  let setting_count = sixth
+  let mode_token = pending
+  let settings_token = entered
+  let call_phase = phase
+  var next_at = at
+  if call_phase == 4 {
+    next_at = word(offsets, current * word_bytes)
+    if not valid_name(tokens, next_at) { return rejection(next_at, error_name) }
+    let key = current
+    current = current + 1
+    next_at = word(offsets, current * word_bytes)
+    if not is_symbol(tokens, next_at, ":") { return rejection(next_at, error_colon) }
+    current = current + 1
+    push frames record(task_call, 3, left, mode_token, settings_token, argument_count, setting_count, key)
+    push frames frame(level_expr)
+  }
+  if call_phase == 5 { emitted = record(node_call, left, mode_token, settings_token, argument_count, setting_count, missing, missing) }
+  if len(emitted) > 0 {
+    push nodes emitted
+    result = node_count + len(nodes) / frame_bytes - 1
+  }
+  return transition(current, depth, result, frames, nodes, edges)
+}
+
+fn machine_step(tokens: bytes<tokens_bytes_max>, offsets: bytes<tokens_bytes_max>, saved: bytes<tokens_bytes_max>, current: u64, depth: u64, result: u64, node_count: u64) -> bytes<change_bytes_max> {
+  let task = word(saved, 0)
+  let phase = word(saved, word_bytes)
+  if task == level_expr or task == task_leave { return step_nesting(tokens, offsets, saved, current, depth, result, node_count) }
+  if task == level_not { return step_not(tokens, offsets, saved, current, depth, result, node_count) }
+  if task >= level_with and task <= level_product { return step_chain(tokens, offsets, saved, current, depth, result, node_count) }
+  if task == level_postfix { return step_postfix(tokens, offsets, saved, current, depth, result, node_count) }
+  if task == level_primary { return step_primary(tokens, offsets, saved, current, depth, result, node_count) }
+  if task == task_group { return step_group(tokens, offsets, saved, current, depth, result, node_count) }
+  if task == task_call {
+    if phase == 0 or phase == 1 or phase == 3 { return step_call_children(tokens, offsets, saved, current, depth, result, node_count) }
+    if phase == 2 { return step_call_suffix(tokens, offsets, saved, current, depth, result, node_count) }
+    if phase == 4 or phase == 5 { return step_call_field(tokens, offsets, saved, current, depth, result, node_count) }
+  }
+  return rejection(expect(false, task), error_expression)
+}
+
+fn parse_tokens(tokens: bytes<tokens_bytes_max>) -> text {
+  let offsets = token_offsets(tokens)
+  let count = len(offsets) / word_bytes
+  let work_max = expect(count <= tokens_max, count) * visits_per_token
+  let capacity = expect(frames_bytes_max == (nesting_depth_max + 1) * grammar_levels * frame_bytes, frames_bytes_max)
+  var frames: bytes<tokens_bytes_max> = []
+  push frames frame(level_expr)
+  var nodes: bytes<nodes_bytes_max> = []
+  var edges: bytes<edges_bytes_max> = []
+  var current = 0
+  var depth = 0
+  var result = missing
+  loop visit below visits_max while len(frames) > 0 and visit < work_max {
+    result = expect(len(frames) % frame_bytes == 0, result)
+    let saved: bytes<tokens_bytes_max> = slice(frames, len(frames) - frame_bytes, len(frames))
+    frames = slice(frames, 0, len(frames) - frame_bytes)
+    current = expect(current < count, current)
+    let change = machine_step(tokens, offsets, saved, current, depth, result, len(nodes) / frame_bytes)
+    result = expect(len(change) <= change_bytes_max, result)
+    let category = change_word(change, 0)
+    if category != 0 { return failure(tokens, change_word(change, word_bytes), category) }
+    current = change_word(change, word_bytes)
+    depth = change_word(change, 2 * word_bytes)
+    result = change_word(change, 3 * word_bytes)
+    let frames_end = frame_bytes + change_word(change, 4 * word_bytes)
+    let nodes_end = frames_end + change_word(change, 5 * word_bytes)
+    let edges_end = nodes_end + change_word(change, 6 * word_bytes)
+    result = expect(edges_end == len(change), result)
+    if len(frames) + frames_end - frame_bytes > capacity { return "bound parser frames" }
+    push frames slice(change, frame_bytes, frames_end)
+    push nodes slice(change, frames_end, nodes_end)
+    push edges slice(change, nodes_end, edges_end)
+    result = expect(len(nodes) / frame_bytes <= count, result)
+    result = expect(len(edges) / edge_bytes <= count, result)
+  }
+  if len(frames) != 0 { return "bound parser visits" }
+  depth = expect(depth == 0, depth)
+  result = expect(result != missing, result)
+  current = expect(current < count, current)
+  let at = word(offsets, current * word_bytes)
+  if tokens[at] != token_end { return failure(tokens, at, error_trailing) }
+  return arena_result(result, nodes, edges)
+}
+
+fn parse(input: text) -> text {
+  let invalid = input_valid(input)
+  if invalid != "" { return invalid }
+  let tokens: bytes<tokens_bytes_max> = bytes_of_hex(after(input, " "))
+  let invalid_tokens = token_stream_valid(tokens)
+  if invalid_tokens != "" { return invalid_tokens }
+  return parse_tokens(tokens)
+}
+
+fn hex_result(result: text) -> text {
+  let encoded: bytes<result_bytes_max> = bytes_of(result)
+  return hex_of(encoded)
+}
+
+on parse(input: text) -> text { return parse(input) }
+
+on compile(input_path: text, output_path: text) -> text {
+  match read_file(input_path) {
+    ok(source) => {
+      let result = parse(source)
+      match write_bytes(output_path, hex_result(result)) {
+        ok(written) => { return written }
+        failed(error) => { return error }
+      }
+    }
+    failed(error) => { return error }
+  }
+}
