@@ -385,6 +385,9 @@ def main():
     if not args.fixtures_only:
         tracked, excluded = tracked_sources()
         cases.extend(tracked)
+        if excluded:
+            write_json(args.out / "excluded-tracked-sources.json", excluded)
+            raise ValueError("tracked sources exceed source_bytes_max; corpus narrowing is not permitted")
     for _, source in cases:
         source.decode("utf8")
     inputs = [{"name": name, "source_bytes": len(source), "sha256": digest(source)}
