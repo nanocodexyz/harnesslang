@@ -14,6 +14,17 @@ if [ "${HL_LONG:-0}" = 1 ]; then
   wasm_platform_diff_seeds="${WASM_PLATFORM_DIFF_SEEDS:-0..300}"
 fi
 jobs="${CHECK_JOBS:-$(nproc)}"
+if ! [[ "$jobs" =~ ^[1-9][0-9]*$ ]] ||
+  ! printf -v checked_jobs '%d' "$jobs" 2> /dev/null ||
+  [ "$checked_jobs" != "$jobs" ]; then
+  echo 'check.sh: CHECK_JOBS must be a positive decimal integer representable by Bash' >&2
+  exit 2
+fi
+case "$#:${1:-}" in
+  0:) ;;
+  1:--check-config) echo "check.sh: configuration ok (CHECK_JOBS=$jobs)"; exit 0 ;;
+  *) echo 'usage: scripts/check.sh [--check-config]' >&2; exit 2 ;;
+esac
 targets="native-jsonl native-sqlite server-postgres cloudflare vercel"
 native_targets="native-jsonl native-sqlite server-postgres"
 platform_targets="cloudflare vercel"
@@ -417,6 +428,7 @@ stage build build
 stage census scripts/mutations.sh --census
 stage selfhost-prepare scripts/selfhost-encode.sh --prepare
 queue rules rules
+queue check-config scripts/check-config-drill.sh
 queue examples examples_pass
 queue invalid invalid_fail
 queue fn fn_equal

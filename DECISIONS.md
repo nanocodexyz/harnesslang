@@ -806,3 +806,27 @@ SHIPPY_REMOTE_BUILD=0 CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=2 CHECK_JOBS=2 scr
 The budget drill exercises process/thread concurrency, restart retention, duplicate identity, unknown and timed-out usage, exact rates, Unicode/JSON overhead, platform-evidence changes and refusal before network dispatch. The runner drill checks cap, disk and route boundaries. A read-only compatibility replay accepted every saved request body; this is admission compatibility, not a new solver or acceptance result. Compiler, fixed-host and candidate-agent sources are unchanged. This increment adds evaluator control and test code rather than claiming a reduction in handwritten source or a quality gain.
 
 The complete local suite above passed with its default sweeps and all gate ratchets on 2026-11-23 HST. The final frozen source hashes were checked again after the suite. No model requests ran during qualification.
+
+## 2026-11-28 HST — reject invalid local-check parallelism before scheduling
+
+The local check driver accepted zero or malformed `CHECK_JOBS` values as shell arithmetic. At source `b99f5cc56955d501ccbf54234d68ff9dc17ad000`, zero reaches `wait -n -p pid` without a running child and fails with `pid: unbound variable` on this Bash. It is not a measured infinite loop. The driver now requires canonical positive decimal input and an exact round trip through Bash's integer conversion; the round trip also rejects conversion overflow rather than accepting a clamped value. Empty or unset input keeps the existing processor-count default. `--check-config` validates without building; other arguments are rejected.
+
+The permanent configuration drill accepts explicit/default parallelism and rejects zero, signed, leading-zero, expression, whitespace, nonnumeric and overflow inputs. An exported build interceptor makes accidental entry into a real build fail deterministically. Scratch remains under ignored `output/`. Reproduction from the repository root:
+
+```sh
+bash -n scripts/check.sh scripts/check-config-drill.sh
+for run in 1 2 3; do scripts/check-config-drill.sh; done
+```
+
+All three deterministic repetitions passed; sampling intervals are not applicable. Isolated copies with zero admitted, integer overflow admitted, or the configuration-only return removed were each rejected by the drill. Baseline zero-input reproduction exited 1 with the unbound-variable diagnostic; the candidate exits 2 with the configuration diagnostic. This adds shell validation and regression support, not a compiler, host, model-quality or speed improvement. Full local qualification is recorded separately when complete.
+
+The recovered public source snapshot above has 232 first-party `.hl` files / 12174 physical lines, including 2717 compiler component/reference lines. Live compiler Rust (`src/syntax`, `check`, `ir`, `emit`, `prove`) remains 28094 lines; it is not frozen stage0. The Wasm VM remains 8308 Rust lines and runtime WAT remains 9663 lines, counted separately. Fixed-host source is 7535 lines; the existing all-tracked-host-files ratchet is 7573 including configuration. Independent executable-spec/simulation/generation/target Rust remains 23307 lines, scripts and evals retain 21734 non-HL source lines, and `oracle/` retains 6306 reference-source lines. Vendored source is separate: 2300302 lines including vendored tests and generated inputs, excluding compressed archives and non-source data. None of this retained code is reported removed.
+
+These deterministic snapshot counts use tracked Git blobs at the source SHA and physical newline counts, not a changing worktree. Compiler and host ratchet counts can be reproduced with:
+
+```sh
+git ls-tree -r --name-only b99f5cc56955d501ccbf54234d68ff9dc17ad000 -- src/syntax src/check src/ir src/emit src/prove | grep '\.rs$' | while read -r path; do git show "b99f5cc56955d501ccbf54234d68ff9dc17ad000:$path"; done | wc -l
+git ls-tree -r --name-only b99f5cc56955d501ccbf54234d68ff9dc17ad000 -- hosts | while read -r path; do git show "b99f5cc56955d501ccbf54234d68ff9dc17ad000:$path"; done | wc -l
+```
+
+Production emission still uses the Rust source parser/checker/lowerer/assembler/encoder. The `.hl` encoder consumes a Rust-produced flat module; its byte parity does not establish an HL-source-to-Wasm compiler or a stage1/stage2 fixed point. No stage0 freeze or Rust deletion occurs in this increment. No model campaign has been started or resumed, and missing historical ledger costs remain unknown.
