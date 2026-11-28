@@ -80,6 +80,7 @@ def type_source(path):
 def entry_source():
     return '''
 fn pg_parse(input: text) -> text {
+  let limits = pg_limits()
   let invalid = ty_envelope(input)
   if invalid != "" { return invalid }
   let tokens: bytes<pg_tokens_bytes_max> = bytes_of_hex(after(input, " "))
@@ -132,7 +133,7 @@ def main():
              "sha256": hashlib.sha256(path.read_bytes()).hexdigest()} for path in [pathlib.Path(__file__), *paths]]
     args.manifest.write_text(json.dumps({"kind": "source composition, no parser execution", "inputs": pins,
         "output": {"path": str(args.out), "bytes": len(source.encode()), "sha256": hashlib.sha256(source.encode()).hexdigest()},
-        "grammar_changes": False, "adaptations": ["namespace pure functions without rewriting literals", "prefix cursor/depth and AST bytes result", "retain expression name-error contexts", "compose fixed field-order AST event grammar"]}, indent=2, sort_keys=True) + "\n")
+        "reused_expression_type_grammar_changes": False, "adaptations": ["namespace pure functions without rewriting literals", "prefix cursor/depth and AST bytes result", "retain expression name-error contexts", "compose fixed field-order AST event grammar"]}, indent=2, sort_keys=True) + "\n")
     print(f"bootstrap program source: {len(source.encode())} bytes")
 
 
