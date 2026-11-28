@@ -59,7 +59,7 @@ def main():
         stream.write(source)
     manifest = {"kind": "HL model prefix source composition only; no checker execution", "source_ready_only": True,
                 "passes": ["climb::reserved (no climb lowering)", "constants", "model", "sums", "settings"],
-                "unchecked_frontier": "all top-level items except Const/Type/Model; prefix metadata is not accepted IR",
+                "unchecked_frontier": "all items except Const/Type/Model, plus Model with pending interrupt resolution; prefix metadata is not accepted IR",
                 "climb_declaration_expansion": "explicit unsupported; no prefix execution",
                 "wire": "DCL2; pf prefix uses same three-byte result header budget as ok",
                 "full_checker": False, "stage1_compiler": False,
