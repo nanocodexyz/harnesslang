@@ -1,0 +1,171 @@
+const ct_word_bytes: u64 = 4
+const ct_byte_radix: u64 = 256
+const ct_arena_header_bytes: u64 = 8
+const ct_arena_node_bytes: u64 = 21
+const ct_record_words: u64 = 5
+const ct_record_bytes: u64 = 20
+const ct_records_bytes_max: u64 = 1280
+const ct_constant_row_bytes: u64 = 16
+const ct_sum_row_bytes: u64 = 8
+const ct_ast_named: u64 = 1
+const ct_ast_list: u64 = 2
+const ct_ast_known: u64 = 3
+const ct_ast_maybe: u64 = 4
+const ct_ast_blob: u64 = 5
+const ct_ast_bytes: u64 = 6
+const ct_ir_u64: u64 = 1
+const ct_ir_bool: u64 = 2
+const ct_ir_text: u64 = 3
+const ct_ir_sum: u64 = 4
+const ct_ir_list: u64 = 5
+const ct_ir_known: u64 = 6
+const ct_ir_maybe: u64 = 7
+const ct_ir_blob: u64 = 8
+const ct_ir_bytes: u64 = 9
+const ct_sum_reply: u64 = 1
+const ct_sum_entry: u64 = 2
+
+fn ct_limits() -> u64 {
+  let checked_record = ex_expect(ct_record_bytes == ct_record_words * ct_word_bytes, ct_record_bytes)
+  let checked_records = ex_expect(ct_records_bytes_max == pg_depth_max * checked_record, ct_records_bytes_max)
+  let checked_constant = ex_expect(ct_constant_row_bytes == ck_constant_bytes, ct_constant_row_bytes)
+  let checked_sum = ex_expect(ct_sum_row_bytes == ck_sum_bytes, ct_sum_row_bytes)
+  let checked_arena = ex_expect(ct_arena_node_bytes == 1 + ct_record_words * ct_word_bytes, ct_arena_node_bytes)
+  let checked_header = ex_expect(ct_arena_header_bytes == 2 * ct_word_bytes, ct_arena_header_bytes)
+  return ex_expect(checked_records < pg_output_bytes_max, checked_records)
+}
+
+fn ct_word_out(value: u64) -> bytes<ct_word_bytes> {
+  var rest = ex_expect(value <= pg_absent, value)
+  var out: bytes<ct_word_bytes> = []
+  loop byte below ct_word_bytes {
+    push out rest % ct_byte_radix
+    rest = rest / ct_byte_radix
+  }
+  let checked = ex_expect(rest == 0, len(out))
+  return slice(out, 0, checked)
+}
+
+fn ct_record(kind: u64, sum_id: u64, bound_name: u64, low: u64, high: u64) -> bytes<ct_record_bytes> {
+  let checked_kind = ex_expect(kind >= ct_ir_u64 and kind <= ct_ir_bytes, kind)
+  if checked_kind != ct_ir_sum { let checked_sum = ex_expect(sum_id == pg_absent, sum_id) }
+  if checked_kind != ct_ir_list and checked_kind != ct_ir_blob and checked_kind != ct_ir_bytes {
+    let checked_name = ex_expect(bound_name == pg_absent, bound_name)
+    let checked_low = ex_expect(low == 0, low)
+    let checked_high = ex_expect(high == 0, high)
+  }
+  var out: bytes<ct_record_bytes> = []
+  push out ct_word_out(checked_kind)
+  push out ct_word_out(sum_id)
+  push out ct_word_out(bound_name)
+  push out ct_word_out(low)
+  push out ct_word_out(high)
+  let checked_size = ex_expect(len(out) == ct_record_bytes, len(out))
+  return slice(out, 0, checked_size)
+}
+
+fn ct_plain(kind: u64) -> ck_result {
+  return ck_passed(hex_of(ct_record(kind, pg_absent, pg_absent, 0, 0)))
+}
+
+fn ct_named(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, sums: bytes<pg_output_bytes_max>, token_index: u64) -> ck_result {
+  if pg_is_word(tokens, offsets, token_index, "u64") { return ct_plain(ct_ir_u64) }
+  if pg_is_word(tokens, offsets, token_index, "bool") { return ct_plain(ct_ir_bool) }
+  if pg_is_word(tokens, offsets, token_index, "text") { return ct_plain(ct_ir_text) }
+  let sum_id = ck_find_sum(tokens, offsets, sums, token_index)
+  if sum_id == pg_absent {
+    let missing_name = ck_name(tokens, offsets, token_index)
+    return ck_failed(ck_error(tokens, offsets, token_index, "unknown type '" ++ missing_name ++ "'"))
+  }
+  let checked_sum = ex_expect(sum_id < len(sums) / ct_sum_row_bytes, sum_id)
+  if checked_sum == ct_sum_reply or checked_sum == ct_sum_entry {
+    let model_name = ck_name(tokens, offsets, token_index)
+    return ck_failed(ck_error(tokens, offsets, token_index, "type '" ++ model_name ++ "' needs a model declaration: its replies are bounded by the model's calls"))
+  }
+  return ck_passed(hex_of(ct_record(ct_ir_sum, checked_sum, pg_absent, 0, 0)))
+}
+
+fn ct_bound(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, constants: bytes<pg_output_bytes_max>, token_index: u64, kind: u64) -> ck_result {
+  let checked_kind = ex_expect(kind == ct_ir_list or kind == ct_ir_blob, kind)
+  let row = ck_find_constant(tokens, offsets, constants, token_index)
+  if row == pg_absent {
+    var context = "a list's capacity"
+    if checked_kind == ct_ir_blob { context = "the bytes a blob may hold" }
+    let missing_name = ck_name(tokens, offsets, token_index)
+    return ck_failed(ck_error(tokens, offsets, token_index, context ++ " must be a named constant: '" ++ missing_name ++ "' is not a constant"))
+  }
+  let checked_row = ex_expect(row < len(constants) / ct_constant_row_bytes, row)
+  let start = checked_row * ct_constant_row_bytes
+  let canonical_name = ck_word(constants, start)
+  let checked_name = ex_expect(canonical_name < len(offsets) / ct_word_bytes, canonical_name)
+  let low = ck_word(constants, start + ct_word_bytes)
+  let high = ck_word(constants, start + ct_word_bytes * 2)
+  let checked_reserved = ex_expect(ck_word(constants, start + ct_word_bytes * 3) == 0, 0)
+  return ck_passed(hex_of(ct_record(checked_kind, pg_absent, checked_name, low, high)))
+}
+
+fn ct_node_kind(arena: bytes<pg_output_bytes_max>, index: u64) -> u64 {
+  let bounded_index = ex_expect(index < ck_word(arena, 0), index)
+  let start = ct_arena_header_bytes + bounded_index * ct_arena_node_bytes
+  let kind = arena[start]
+  let checked_kind = ex_expect(kind >= ct_ast_named and kind <= ct_ast_bytes, kind)
+  let name_ref = ck_word(arena, start + 1 + ct_word_bytes * 3)
+  let child = ck_word(arena, start + 1 + ct_word_bytes * 4)
+  if checked_kind == ct_ast_list or checked_kind == ct_ast_known or checked_kind == ct_ast_maybe {
+    let checked_index = ex_expect(index > 0, index)
+    let checked_child = ex_expect(child == checked_index - 1, child)
+  } else {
+    let checked_leaf = ex_expect(index == 0, index)
+    let checked_absent = ex_expect(child == pg_absent, child)
+  }
+  if checked_kind == ct_ast_known or checked_kind == ct_ast_maybe {
+    let checked_name_absent = ex_expect(name_ref == pg_absent, name_ref)
+  } else {
+    let checked_name_present = ex_expect(name_ref != pg_absent, name_ref)
+  }
+  return checked_kind
+}
+
+fn ct_resolve_node(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, arena: bytes<pg_output_bytes_max>, index: u64) -> ck_result {
+  let kind = ct_node_kind(arena, index)
+  let start = ct_arena_header_bytes + index * ct_arena_node_bytes
+  if kind == ct_ast_known { return ct_plain(ct_ir_known) }
+  if kind == ct_ast_maybe { return ct_plain(ct_ir_maybe) }
+  if kind == ct_ast_bytes {
+    let head = pg_index_of(offsets, ck_word(arena, start + 1 + ct_word_bytes * 2))
+    return ck_failed(ck_error(tokens, offsets, head, "bytes<N> is the type of a pure fn's parameter, result or local, and goes in no list, sum, state field, tool or handler"))
+  }
+  let token_index = pg_index_of(offsets, ck_word(arena, start + 1 + ct_word_bytes * 3))
+  if kind == ct_ast_named { return ct_named(tokens, offsets, sums, token_index) }
+  if kind == ct_ast_list { return ct_bound(tokens, offsets, constants, token_index, ct_ir_list) }
+  let checked_blob = ex_expect(kind == ct_ast_blob, kind)
+  return ct_bound(tokens, offsets, constants, token_index, ct_ir_blob)
+}
+
+fn ck_resolve(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, arena: bytes<pg_output_bytes_max>) -> ck_result {
+  let records_limit = ct_limits()
+  let checked_constants = ex_expect(len(constants) % ct_constant_row_bytes == 0, len(constants))
+  let checked_sums = ex_expect(len(sums) % ct_sum_row_bytes == 0, len(sums))
+  let checked_builtins = ex_expect(checked_sums >= ck_builtin_sums * ct_sum_row_bytes, checked_sums)
+  let count = ck_word(arena, 0)
+  let checked_count = ex_expect(count > 0 and count <= pg_depth_max, count)
+  let checked_size = ex_expect(len(arena) == ct_arena_header_bytes + checked_count * ct_arena_node_bytes, len(arena))
+  let checked_root = ex_expect(ck_word(arena, ct_word_bytes) == checked_count - 1, checked_count)
+  var out: bytes<ct_records_bytes_max> = []
+  var visited = 0
+  loop node below pg_depth_max while node < checked_count {
+    match ct_resolve_node(tokens, offsets, constants, sums, arena, node) {
+      ck_failed(node_error) => { return ck_failed(node_error) }
+      ck_passed(encoded_record) => {
+        let record_bytes: bytes<ct_record_bytes> = bytes_of_hex(encoded_record)
+        let checked_record = ex_expect(len(record_bytes) == ct_record_bytes, len(record_bytes))
+        push out slice(record_bytes, 0, checked_record)
+      }
+    }
+    visited = visited + 1
+  }
+  let checked_visited = ex_expect(visited == checked_count, visited)
+  let checked_output = ex_expect(len(out) == checked_visited * ct_record_bytes, len(out))
+  let checked_capacity = ex_expect(checked_output <= records_limit, checked_output)
+  return ck_passed(hex_of(slice(out, 0, checked_capacity)))
+}
