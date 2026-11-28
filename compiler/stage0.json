@@ -1,0 +1,910 @@
+{
+  "build_toolchain": "Rust 1.99.0 required; no compiler binary built or pinned",
+  "inventory": {
+    "compiler_rust": {
+      "files": 40,
+      "lines": 28094
+    },
+    "phase_rust": {
+      "IR": {
+        "files": 3,
+        "lines": 3072
+      },
+      "assemble": {
+        "files": 1,
+        "lines": 1074
+      },
+      "check": {
+        "files": 8,
+        "lines": 9289
+      },
+      "encode": {
+        "files": 1,
+        "lines": 305
+      },
+      "lower": {
+        "files": 1,
+        "lines": 1246
+      },
+      "parse": {
+        "files": 4,
+        "lines": 2591
+      },
+      "prove": {
+        "files": 13,
+        "lines": 6828
+      }
+    },
+    "retained_src_rust": {
+      "files": 113,
+      "lines": 68229
+    }
+  },
+  "line_unit": "newline bytes, matching wc -l",
+  "milestone": "reference source pin only; no frozen compiler binary or full compiler build",
+  "reference_commit": "b99f5cc56955d501ccbf54234d68ff9dc17ad000",
+  "rust_inventory_scope": "retained src Rust; compiler Rust is syntax/check/ir/prove/emit recursively",
+  "schema_version": 1,
+  "scope": "Cargo files, .cargo/config.toml, every tracked src file and the three included host modules",
+  "sources": [
+    {
+      "bytes": 361,
+      "lines": 13,
+      "path": ".cargo/config.toml",
+      "sha256": "d7899e60c5d9e0857d4000ed99f1fdab7fa65a27b5ca3082da14ea6386f6e9f2"
+    },
+    {
+      "bytes": 155,
+      "lines": 7,
+      "path": "Cargo.lock",
+      "sha256": "e671c322b1667e643a0610dc37f8dd2ce81eb2239fe4ae34e67b3c66d7e02206"
+    },
+    {
+      "bytes": 347,
+      "lines": 16,
+      "path": "Cargo.toml",
+      "sha256": "03c158312971473354f785ac2ac73c65decf7049b4feb3ccf7772e948c077c51"
+    },
+    {
+      "bytes": 34640,
+      "lines": 856,
+      "path": "hosts/cloudflare.mjs",
+      "sha256": "03f78337d38e22a5b5426c6499dea43310f1f11a225bbb5c193e92ff6201d52f"
+    },
+    {
+      "bytes": 2743,
+      "lines": 83,
+      "path": "hosts/vercel-session.mjs",
+      "sha256": "3bb009ee8d29637382e405d07bacf0e128cdc415719f77af966b3871b6cec086"
+    },
+    {
+      "bytes": 29181,
+      "lines": 707,
+      "path": "hosts/vercel.mjs",
+      "sha256": "dfbc67a4d656e0cf7e37d950d477ea0613fd78d6702e8f217b814a8f2f2e9b09"
+    },
+    {
+      "bytes": 55822,
+      "lines": 1629,
+      "path": "src/check/climb.rs",
+      "sha256": "568189e1ffbd65f78fa1c140988108f3d677035e37429d7db9875d1b4591a2cf"
+    },
+    {
+      "bytes": 78358,
+      "lines": 2205,
+      "path": "src/check/handler.rs",
+      "sha256": "6ccd688ac839ee4bf61803983351ddbde55130002874afaac4b8ee8cfcaa82a2"
+    },
+    {
+      "bytes": 4202,
+      "lines": 119,
+      "path": "src/check/handler/forked.rs",
+      "sha256": "1da631607d75cc075da1986aebed0da227c5bdb8c619a3f3be2ee773227c2bc1"
+    },
+    {
+      "bytes": 28738,
+      "lines": 884,
+      "path": "src/check/handler/hooks.rs",
+      "sha256": "88561fa3b755a2b93cd01f45918aa6998716f672518f54f67eb3370011e44f27"
+    },
+    {
+      "bytes": 14408,
+      "lines": 442,
+      "path": "src/check/handler/paid.rs",
+      "sha256": "5e69b1a63214a89adb236d0f0891e0cfa3a45df1872941dd112287a288ae9835"
+    },
+    {
+      "bytes": 20254,
+      "lines": 622,
+      "path": "src/check/handler/pure.rs",
+      "sha256": "30e161ce97256b583aefa305e8bb49a18afdae95f4a56631dcab39bd4c8978d1"
+    },
+    {
+      "bytes": 23990,
+      "lines": 701,
+      "path": "src/check/inline.rs",
+      "sha256": "fa1a08d0da79d5ba97f575a71f28a95b30b730c83b718ec775afe9dbff900be3"
+    },
+    {
+      "bytes": 88923,
+      "lines": 2687,
+      "path": "src/check/mod.rs",
+      "sha256": "c90f273a2b71404cd64045ab4a838d862379783357d571775dff552944446932"
+    },
+    {
+      "bytes": 12046,
+      "lines": 295,
+      "path": "src/deploy/bundle.rs",
+      "sha256": "c8c39732c389502976d6386dad4e67690be16002dac424421d907c686754a7cc"
+    },
+    {
+      "bytes": 33069,
+      "lines": 996,
+      "path": "src/deploy/cloudflare.rs",
+      "sha256": "d1a39e6a48d63b454762fcac5d748d0107c04ab242f7c5884292d8145a8cac21"
+    },
+    {
+      "bytes": 14530,
+      "lines": 449,
+      "path": "src/deploy/http.rs",
+      "sha256": "721163e896da566fca710d91e5e993116dec13cd94e6795abac921c4121754bb"
+    },
+    {
+      "bytes": 10725,
+      "lines": 353,
+      "path": "src/deploy/json.rs",
+      "sha256": "45fbc6c61493db427a63d8106b1d5fbf80219c114098143cd8ae132325467de0"
+    },
+    {
+      "bytes": 11828,
+      "lines": 348,
+      "path": "src/deploy/local.rs",
+      "sha256": "1a21a0c53b399f41006aac0f3e79ed32330d4b779001b31e5ed66645e16a0752"
+    },
+    {
+      "bytes": 20559,
+      "lines": 611,
+      "path": "src/deploy/mod.rs",
+      "sha256": "e12c36b31f64340bb4c14c2d49eb036cd83e06720832d76746aea08abaa346f0"
+    },
+    {
+      "bytes": 2165,
+      "lines": 69,
+      "path": "src/deploy/multipart.rs",
+      "sha256": "920b12d81e45663ea5234f019975a289a4d617120883273f3eecc33f161511fe"
+    },
+    {
+      "bytes": 2626,
+      "lines": 82,
+      "path": "src/deploy/sha1.rs",
+      "sha256": "f8defa54f82262557ddd276de0d3d3b436e3c36f080208e0982ec201ad4799df"
+    },
+    {
+      "bytes": 32463,
+      "lines": 985,
+      "path": "src/deploy/vercel.rs",
+      "sha256": "e61780be13d03df8fc9e31c148b23c85dc775c07679f57af7096a048c8bc40b4"
+    },
+    {
+      "bytes": 13143,
+      "lines": 373,
+      "path": "src/deploy/websocket.rs",
+      "sha256": "06affea00ddc30710c3aabf8629676ac049714bee56ca7db215f1aaefa2a60d2"
+    },
+    {
+      "bytes": 723,
+      "lines": 30,
+      "path": "src/effect.rs",
+      "sha256": "767f05d2f2826e13915648355600d6cf74cc3142ea174f07d5be8c3d9872bb73"
+    },
+    {
+      "bytes": 27,
+      "lines": 2,
+      "path": "src/emit/mod.rs",
+      "sha256": "526de908ebb91ec7032d7aaf3047da4cfda7cd6ae7ec2750759793b2f5404215"
+    },
+    {
+      "bytes": 11061,
+      "lines": 299,
+      "path": "src/emit/sql/command.rs",
+      "sha256": "107b2eb65d294c835e18e96dd14786680e8c05fdf20a4f72043d71505bb190c3"
+    },
+    {
+      "bytes": 12988,
+      "lines": 402,
+      "path": "src/emit/sql/drill.rs",
+      "sha256": "f8939c6739bb45bf5a1f9b90958c55f9687bcdbc09eee596963056cae7223cac"
+    },
+    {
+      "bytes": 2140,
+      "lines": 67,
+      "path": "src/emit/sql/listing.rs",
+      "sha256": "22038df6bf93f4f881d851f4d67de66c3d3d3db9039d161c975047a3b46698c8"
+    },
+    {
+      "bytes": 19063,
+      "lines": 574,
+      "path": "src/emit/sql/mod.rs",
+      "sha256": "ae7386f04137b60f4ff6ea66bf83a0d3f9eb5ab826bcab797cbec0ed0de32100"
+    },
+    {
+      "bytes": 36436,
+      "lines": 1074,
+      "path": "src/emit/wasm/assemble.rs",
+      "sha256": "e9d433c6564d214f603c8b3aec2fc91b6a394506b07e4c800519a03c43f895b1"
+    },
+    {
+      "bytes": 25317,
+      "lines": 650,
+      "path": "src/emit/wasm/data.rs",
+      "sha256": "bc8b1d009dee5b57392f94de30ee9ad123c2bc957ec918235e9f89feeed85ac5"
+    },
+    {
+      "bytes": 8525,
+      "lines": 305,
+      "path": "src/emit/wasm/encode.rs",
+      "sha256": "024a299ce18c6250f304b25b3643ba54cb558e7fbbd958226e26589777b99f27"
+    },
+    {
+      "bytes": 2426,
+      "lines": 82,
+      "path": "src/emit/wasm/flat.rs",
+      "sha256": "c0d0da7c54e42fb9c1dd301574c053e66ee393af2377feab07ab1aa4ec9e8097"
+    },
+    {
+      "bytes": 45820,
+      "lines": 1246,
+      "path": "src/emit/wasm/lower.rs",
+      "sha256": "39a6c6471bdd4bb5c358917e79d90f22667eca2dc3d08714dede29b12e7d4990"
+    },
+    {
+      "bytes": 16537,
+      "lines": 427,
+      "path": "src/emit/wasm/mod.rs",
+      "sha256": "7321cda370c1b0dbb51f429d3a631fa72033508729ba7bd328d30d669bbf3d47"
+    },
+    {
+      "bytes": 10203,
+      "lines": 158,
+      "path": "src/emit/wasm/runtime/base.wat",
+      "sha256": "0f685db6bb4406481ecea2832f4198f8bb9a648714396fb85c320ec5188da475"
+    },
+    {
+      "bytes": 41260,
+      "lines": 628,
+      "path": "src/emit/wasm/runtime/blob.wat",
+      "sha256": "a32fbcd5b96929a3e6d300fab3ebdd8e01d11617f3315e9d1a7c23c3118a84c2"
+    },
+    {
+      "bytes": 41272,
+      "lines": 620,
+      "path": "src/emit/wasm/runtime/cell.wat",
+      "sha256": "315984565a1ea76be69ad68e00ebe1063c214ab426bf2da3638f235aa346d5ec"
+    },
+    {
+      "bytes": 12625,
+      "lines": 185,
+      "path": "src/emit/wasm/runtime/cell_dispatch.wat",
+      "sha256": "f2edb0bfc0582fa97be77ce73788b2bbd20a12c6c8ddb108cda380ef61fd2468"
+    },
+    {
+      "bytes": 22021,
+      "lines": 336,
+      "path": "src/emit/wasm/runtime/cell_drive.wat",
+      "sha256": "cce6d57ffa68905366d612432c5d7679989e7a4c857c16585e2914965e1e0642"
+    },
+    {
+      "bytes": 27727,
+      "lines": 413,
+      "path": "src/emit/wasm/runtime/cell_journal.wat",
+      "sha256": "618f2650a50806c99ca4ffc392111b672a2fc2701dd46d90edadb0c59a15a365"
+    },
+    {
+      "bytes": 10490,
+      "lines": 142,
+      "path": "src/emit/wasm/runtime/cell_runner.wat",
+      "sha256": "e094a5c9aeb30da4c279f2dbfc7287d507ca4a0cd57efa403290dc214f8207d7"
+    },
+    {
+      "bytes": 48858,
+      "lines": 715,
+      "path": "src/emit/wasm/runtime/engine.wat",
+      "sha256": "528215f0975c1f7f76b4e625483f239d11fc01536ec2cf2255e0cf7e0aba88fe"
+    },
+    {
+      "bytes": 40912,
+      "lines": 573,
+      "path": "src/emit/wasm/runtime/events.wat",
+      "sha256": "9968b018a169e34f0449b499b973537b380b85bd406087af1efd102837d4ff42"
+    },
+    {
+      "bytes": 12669,
+      "lines": 194,
+      "path": "src/emit/wasm/runtime/fork.wat",
+      "sha256": "c6cf359648da39a43ab1d06753284db1f745850ffa1da3c4224a8f7d37041793"
+    },
+    {
+      "bytes": 6337,
+      "lines": 89,
+      "path": "src/emit/wasm/runtime/host.wat",
+      "sha256": "1c00437f83ad34ca859bacefb05a8fce179482186c23c1ad85a33718864f1bfe"
+    },
+    {
+      "bytes": 1561,
+      "lines": 23,
+      "path": "src/emit/wasm/runtime/idle.wat",
+      "sha256": "830a55b5db873cac7af68f790252b4d33e0b54a21c19a01e634bcb36d230b9ea"
+    },
+    {
+      "bytes": 36552,
+      "lines": 515,
+      "path": "src/emit/wasm/runtime/jobs.wat",
+      "sha256": "ff9fb7f45b76a40ad4398c0e95a1dd6fe9506f7e7bde41939d35be8d34c8bb04"
+    },
+    {
+      "bytes": 50376,
+      "lines": 761,
+      "path": "src/emit/wasm/runtime/journal.wat",
+      "sha256": "cef2e0d321f07a2fab89969ea6d1a5e7ca10a1393839d35371ad6877be6cf93b"
+    },
+    {
+      "bytes": 32586,
+      "lines": 520,
+      "path": "src/emit/wasm/runtime/json.wat",
+      "sha256": "7dd619af1fb8085cbdd4b694ce211a5f74f4346cd74ae5ce24d7699d814620ac"
+    },
+    {
+      "bytes": 19903,
+      "lines": 304,
+      "path": "src/emit/wasm/runtime/listing.wat",
+      "sha256": "39e56fc6fb5bf8a551cc17e52b406535f50329cf1fb84ee411b320e9c872288a"
+    },
+    {
+      "bytes": 8170,
+      "lines": 132,
+      "path": "src/emit/wasm/runtime/model.wat",
+      "sha256": "1cb1010b4a5bbe3a1c2f32ecffce8a51e00338c2cf36ae6368c019ba0666f434"
+    },
+    {
+      "bytes": 19486,
+      "lines": 250,
+      "path": "src/emit/wasm/runtime/parallel.wat",
+      "sha256": "3b929fc37d445db2b5204b32aad4e094deec05be336bd022f1757a9f8e17c9de"
+    },
+    {
+      "bytes": 14225,
+      "lines": 167,
+      "path": "src/emit/wasm/runtime/pure.wat",
+      "sha256": "288ab15742eb289cf166c8496c7f7aa058ece3c0f0d99d828a7a7c70db5d023b"
+    },
+    {
+      "bytes": 15881,
+      "lines": 241,
+      "path": "src/emit/wasm/runtime/run.wat",
+      "sha256": "f5726e5f777c776ec0010cea2de49ed86f2379d821f13a8baf61ed5b1528ef92"
+    },
+    {
+      "bytes": 8950,
+      "lines": 142,
+      "path": "src/emit/wasm/runtime/sides.wat",
+      "sha256": "26d485fb5f6b5979671ba6d5d10d0ade5c755859277ae417bea5d0b74dab4801"
+    },
+    {
+      "bytes": 11403,
+      "lines": 182,
+      "path": "src/emit/wasm/runtime/text.wat",
+      "sha256": "686499eaa193e6693e6146c4086f97ad73550087e0c25d103318cef6ad7bf2dd"
+    },
+    {
+      "bytes": 26831,
+      "lines": 408,
+      "path": "src/emit/wasm/runtime/value.wat",
+      "sha256": "e84c1165d56ced61ab9f8ed65b6ba030c650f4fbe89ad76221705bdfe95a44bb"
+    },
+    {
+      "bytes": 123634,
+      "lines": 1965,
+      "path": "src/emit/wasm/runtime/wire.wat",
+      "sha256": "fc950dcabed66c7ef1270d2d047cb982c639d3516989798e5455ca810c4bf472"
+    },
+    {
+      "bytes": 37667,
+      "lines": 1186,
+      "path": "src/emit/wasm/shake.rs",
+      "sha256": "16e1ba0e073e7823ce36cb705aec72a64b1497145a6fb8b4d66b046a199965f5"
+    },
+    {
+      "bytes": 25743,
+      "lines": 753,
+      "path": "src/generate/body.rs",
+      "sha256": "8dbfa69d230878335ba81d2fede6ff8908cd72c844c460d568284d324cd6ff91"
+    },
+    {
+      "bytes": 7274,
+      "lines": 222,
+      "path": "src/generate/cli.rs",
+      "sha256": "94a96b1f6fdd04c60830761a31fc389a1e4fc486cc6f17878eb1352fa9756700"
+    },
+    {
+      "bytes": 11684,
+      "lines": 345,
+      "path": "src/generate/decls.rs",
+      "sha256": "dddbf4290cd79c1c07d8019bc285da4b72740b0aed8bf9ce750c5e9592f9195b"
+    },
+    {
+      "bytes": 16207,
+      "lines": 475,
+      "path": "src/generate/expr.rs",
+      "sha256": "908071bde07eab24727b1303d719bce313474623cf7e130ed38ab9c1784a4638"
+    },
+    {
+      "bytes": 5475,
+      "lines": 182,
+      "path": "src/generate/mod.rs",
+      "sha256": "609331a3912275752a62e4722632daf3004fe8c973874d190b7bf58614e10a45"
+    },
+    {
+      "bytes": 5778,
+      "lines": 211,
+      "path": "src/generate/mutate.rs",
+      "sha256": "61d1f6be0f30d7dc1397085017dc711eff521ec27531c4169c6510bf47ebae9c"
+    },
+    {
+      "bytes": 1677,
+      "lines": 94,
+      "path": "src/generate/names.rs",
+      "sha256": "91e844c559842837ba580fad0045683b8591b4c940f40034d506e7b0c4ad4364"
+    },
+    {
+      "bytes": 7656,
+      "lines": 200,
+      "path": "src/generate/sound.rs",
+      "sha256": "e362e5d92f8ec24217f4c0df76c40208c2b50a1239e0f3a76cd6dffe263fd99e"
+    },
+    {
+      "bytes": 52855,
+      "lines": 1917,
+      "path": "src/ir/mod.rs",
+      "sha256": "73f08f692e87b8243fabfc060d4455e04cc839dec88da6630231291d7b5655b4"
+    },
+    {
+      "bytes": 24461,
+      "lines": 680,
+      "path": "src/ir/validate.rs",
+      "sha256": "739488a7b1e89ff81c4b6aab108bff7fae2ca777d497420041c8dfd9ebe1c5d5"
+    },
+    {
+      "bytes": 13604,
+      "lines": 475,
+      "path": "src/ir/worst.rs",
+      "sha256": "a6c7503473b174027f01c5838260fce3ec73aa64af9a65dd8b5cdfdeb54ffee0"
+    },
+    {
+      "bytes": 206,
+      "lines": 14,
+      "path": "src/lib.rs",
+      "sha256": "81c5494858a21d35fc9d838b55ed5628b4471992c4e4f8dc723812a10ab4899a"
+    },
+    {
+      "bytes": 1938,
+      "lines": 53,
+      "path": "src/load.rs",
+      "sha256": "46a42578c741f0bb37e2d92fca16ff36d853a04213ec028f9324960cdc327f31"
+    },
+    {
+      "bytes": 31924,
+      "lines": 926,
+      "path": "src/main.rs",
+      "sha256": "7ae1bda30bc89fd8e638df85cf0edcdc8592a175c5ae1dd4576a086df359c54d"
+    },
+    {
+      "bytes": 18386,
+      "lines": 548,
+      "path": "src/prove/arith.rs",
+      "sha256": "fbd83c570ec612b662773f5511df5ea835735191d3fe82a2fdf2c16bf72aa0c9"
+    },
+    {
+      "bytes": 16416,
+      "lines": 463,
+      "path": "src/prove/arith/expr.rs",
+      "sha256": "a55285f37d47c540923589805d15d42373eeaed6e53543fc40b0ec947b3b36b2"
+    },
+    {
+      "bytes": 15568,
+      "lines": 392,
+      "path": "src/prove/arith/flow.rs",
+      "sha256": "08ccab0377a72e9a84eb61dd1c249eee526e77572359d658154cd3142b4b28b9"
+    },
+    {
+      "bytes": 22417,
+      "lines": 633,
+      "path": "src/prove/arith/loops.rs",
+      "sha256": "ed76d1c3c476774ce191919ac18a8d7efacc946d359962ec280476d6c51d8cde"
+    },
+    {
+      "bytes": 3075,
+      "lines": 80,
+      "path": "src/prove/cells.rs",
+      "sha256": "b4e99bf16fa291f75f36ea7e05e9e661e5eeafcf82df42e1c251f51227b35b61"
+    },
+    {
+      "bytes": 2717,
+      "lines": 92,
+      "path": "src/prove/cli.rs",
+      "sha256": "daea61f08b757b7cbc2e642b6f6db7afa583be81cff31aaa8481040c3ac9f332"
+    },
+    {
+      "bytes": 31757,
+      "lines": 861,
+      "path": "src/prove/durability.rs",
+      "sha256": "db6e7c477383b2fa499e8036c31c85d1bdfb0198cac7e55ea1dd19c192981e1b"
+    },
+    {
+      "bytes": 4697,
+      "lines": 144,
+      "path": "src/prove/finish.rs",
+      "sha256": "747ab4fcc2edddadea0818ce7ae01df3a0ed983533e1e046a1452a93e627cefb"
+    },
+    {
+      "bytes": 15463,
+      "lines": 510,
+      "path": "src/prove/linear.rs",
+      "sha256": "62eb89c821e9996b24056d2383bb90edf25628b13ef4cad9c650c32396c31189"
+    },
+    {
+      "bytes": 12918,
+      "lines": 429,
+      "path": "src/prove/linear/system.rs",
+      "sha256": "08fe13779c8bd6c6d0fb0a786aa19a3bebd4611d6bc30ee06e8c58f7ee9f5c4b"
+    },
+    {
+      "bytes": 56911,
+      "lines": 1638,
+      "path": "src/prove/lower.rs",
+      "sha256": "b91623339b7b883274a32c168c311beb9d1e66d15f8eab1c97ebf9fc68a1f166"
+    },
+    {
+      "bytes": 28311,
+      "lines": 853,
+      "path": "src/prove/mod.rs",
+      "sha256": "fc2da4ad98bd85e38ae501887d9073d768ca3d2c5a288268ce483a7bd36aac52"
+    },
+    {
+      "bytes": 7174,
+      "lines": 185,
+      "path": "src/prove/text.rs",
+      "sha256": "614ee356a9ad1362d0295dc28a1505b068b5108cfe0b0badb02ec2604b53d4ec"
+    },
+    {
+      "bytes": 15853,
+      "lines": 507,
+      "path": "src/run/blob.rs",
+      "sha256": "2cfafce2b7060dd1e0366619f2af5d74f194ceb2bc8c4eafe17f0f4039334ece"
+    },
+    {
+      "bytes": 40557,
+      "lines": 1219,
+      "path": "src/run/cell.rs",
+      "sha256": "3e96a04597a6646c793cf55282bcaf4ef63adb2ebf8033e481f99fdbf3ab5bcf"
+    },
+    {
+      "bytes": 20994,
+      "lines": 636,
+      "path": "src/run/cell_journal.rs",
+      "sha256": "caaa14c9fbcf2f7f9b348f96fb330fef2b576adf85c6c6913ac5553aad498ae8"
+    },
+    {
+      "bytes": 887,
+      "lines": 34,
+      "path": "src/run/crc.rs",
+      "sha256": "d06d55f44f9cf0b5dc1fd3bc74bbfa39e344cd552bb6de7a3aab3a9a6e05397d"
+    },
+    {
+      "bytes": 128533,
+      "lines": 3612,
+      "path": "src/run/engine.rs",
+      "sha256": "65712cb453e5473e6394e43f12a0d859a3b6b968d60b009288cf8d429bf50341"
+    },
+    {
+      "bytes": 4957,
+      "lines": 164,
+      "path": "src/run/fork.rs",
+      "sha256": "1a07e8daea485950b9ceda8be697e9b4fb4bb850aaf215320f7c9d11e0d17af8"
+    },
+    {
+      "bytes": 31010,
+      "lines": 998,
+      "path": "src/run/journal.rs",
+      "sha256": "71c09b726b9f758d751d43a733b4a16f1d483e36036f0680c48a9b1138640021"
+    },
+    {
+      "bytes": 13086,
+      "lines": 398,
+      "path": "src/run/json.rs",
+      "sha256": "a2f51f8e8f7ca11e02c4a53a9e26c3eda55176256c2292528fc297d5954f311e"
+    },
+    {
+      "bytes": 324,
+      "lines": 17,
+      "path": "src/run/mod.rs",
+      "sha256": "88c815d52f51ef35537614fa183eb25a1b73190e6206d8d26fd916fa3a8534d1"
+    },
+    {
+      "bytes": 16941,
+      "lines": 444,
+      "path": "src/run/mutation.rs",
+      "sha256": "67e00b49d57a68589c8ddfaa87ba20bca7781ccd0bc065e6278a73b0bc830afb"
+    },
+    {
+      "bytes": 10621,
+      "lines": 300,
+      "path": "src/run/pure.rs",
+      "sha256": "ffcd8b370fdb7bc45ab02136f20eb12e39127345c0511567556eff80fb20308c"
+    },
+    {
+      "bytes": 15837,
+      "lines": 502,
+      "path": "src/run/session.rs",
+      "sha256": "d90ea51c6afd1db0ade567280e1009a42a6e9736e2fbea4a63e58112f064bc8f"
+    },
+    {
+      "bytes": 8272,
+      "lines": 294,
+      "path": "src/run/side.rs",
+      "sha256": "ba3bd6af238bb7264d4850b91d1dba2147c07595b77ee1adc668b136a1db5c97"
+    },
+    {
+      "bytes": 18891,
+      "lines": 589,
+      "path": "src/run/turn.rs",
+      "sha256": "9ba27610b6fabf0d6b4298e3e179ce9e2704e96f72835c35c226f2d7461862a2"
+    },
+    {
+      "bytes": 20727,
+      "lines": 597,
+      "path": "src/run/value.rs",
+      "sha256": "758ef42b6849bc9d87c840bd5dd632bb5ef58249b8735c02d4ff0b2f6d2d3ca2"
+    },
+    {
+      "bytes": 16517,
+      "lines": 500,
+      "path": "src/sim/cell.rs",
+      "sha256": "018656f22602002a72b29d26b3ff0bb6038ed7f0a7d345648186dde6f830ed7a"
+    },
+    {
+      "bytes": 8714,
+      "lines": 279,
+      "path": "src/sim/climb.rs",
+      "sha256": "c35cc13b129c6a3dbfa211e7b700cde48a7d144e71049eab68f5b5e631fb5142"
+    },
+    {
+      "bytes": 10097,
+      "lines": 327,
+      "path": "src/sim/dump.rs",
+      "sha256": "493eb91d9c901730eaf2b62aaa619ff43327e5d5d3c7bfbed83d82e6ddd6d1f8"
+    },
+    {
+      "bytes": 11155,
+      "lines": 324,
+      "path": "src/sim/events.rs",
+      "sha256": "b658e50c367bb41411ea23d3442a6b2e718c35db46c761cdc576f85f2f81530c"
+    },
+    {
+      "bytes": 34113,
+      "lines": 1066,
+      "path": "src/sim/exhaustive.rs",
+      "sha256": "0b5f42ee10a521232d66472f3eca7a2e8f18cab049dc03e27ab03ab413f2d19b"
+    },
+    {
+      "bytes": 2674,
+      "lines": 79,
+      "path": "src/sim/faults.rs",
+      "sha256": "dad12e0e6bdf92ea2bf3d0c6a5c65f03a3ef3641cdea112ac511d966bd5859f4"
+    },
+    {
+      "bytes": 11369,
+      "lines": 332,
+      "path": "src/sim/fork.rs",
+      "sha256": "3d29f277a94d2ad92952ca87c09e18cec66bbfa0646ef968cad7edeb03517146"
+    },
+    {
+      "bytes": 6503,
+      "lines": 194,
+      "path": "src/sim/idle.rs",
+      "sha256": "79dcd4ab93c369a9a38a04022b81d6c9c245e93cbe9536438c01102a24b08cec"
+    },
+    {
+      "bytes": 58226,
+      "lines": 1677,
+      "path": "src/sim/invariants.rs",
+      "sha256": "a60d4abc94bb68fe52640d803872e1d36acfa1fd0a88c1a5f7e23bf5ab4f0373"
+    },
+    {
+      "bytes": 8239,
+      "lines": 264,
+      "path": "src/sim/jobs.rs",
+      "sha256": "388ee238ec429eac8e44a3f628eb1a9ad4e13f3fc1fbd07c35cc6cf1c993e615"
+    },
+    {
+      "bytes": 26138,
+      "lines": 783,
+      "path": "src/sim/mod.rs",
+      "sha256": "ad9f9959bfe1ae80e7bd37eb6db7a4b54ccefd6363d0f90e768cb644fff5dbd2"
+    },
+    {
+      "bytes": 13154,
+      "lines": 391,
+      "path": "src/sim/mpp.rs",
+      "sha256": "d4def30d760130a2f73eab132139f342626fc0e823e34876b805d28cf47979e4"
+    },
+    {
+      "bytes": 11552,
+      "lines": 341,
+      "path": "src/sim/park.rs",
+      "sha256": "126991641ebdb391fc14fb3f6164b7eca852983643f6c6cb8b76a975009b555a"
+    },
+    {
+      "bytes": 2059,
+      "lines": 65,
+      "path": "src/sim/rng.rs",
+      "sha256": "0d9ecd3faf0d2cc0c845a69df886f3505d6441da3a40b242ceca13d220c192f2"
+    },
+    {
+      "bytes": 15695,
+      "lines": 483,
+      "path": "src/sim/side.rs",
+      "sha256": "6192dc29e4bfc1e2b4d7a30f12fb32a7a6076f47cd160548975ec2e4e933f679"
+    },
+    {
+      "bytes": 9642,
+      "lines": 284,
+      "path": "src/sim/strict.rs",
+      "sha256": "d144158d46d5eec4ef70f74314aad63361f5da81398baba5b34e64a402474012"
+    },
+    {
+      "bytes": 3621,
+      "lines": 107,
+      "path": "src/sim/trace.rs",
+      "sha256": "ce370d4412ecf19e923d8917db05f3f2fa18d4ae97d8155a799181b13ff7e1bd"
+    },
+    {
+      "bytes": 75605,
+      "lines": 2084,
+      "path": "src/sim/world.rs",
+      "sha256": "3174938af50550a7a6a28a50e2f3f79eaf0ccd46878f640277b29f343b0543b4"
+    },
+    {
+      "bytes": 11453,
+      "lines": 575,
+      "path": "src/syntax/ast.rs",
+      "sha256": "bf344b22055eb589ef1c1277b17913f25a0f704205610b0f7b62edede4cf077f"
+    },
+    {
+      "bytes": 9861,
+      "lines": 369,
+      "path": "src/syntax/lexer.rs",
+      "sha256": "227ebf3f015875ee5a11d52d2275a2286e2c66bcb92ebf4d0437f430146e3f71"
+    },
+    {
+      "bytes": 913,
+      "lines": 41,
+      "path": "src/syntax/mod.rs",
+      "sha256": "3a23aa1350b743b336add201946e23cdea419e91e492254fbc7ec228281be709"
+    },
+    {
+      "bytes": 52506,
+      "lines": 1606,
+      "path": "src/syntax/parser.rs",
+      "sha256": "aff57c52e974bdd401ecd4186c0aa806697d2ccfdfcc1e4062380b98d5b4868d"
+    },
+    {
+      "bytes": 4166,
+      "lines": 106,
+      "path": "src/target/inbound.rs",
+      "sha256": "276d4932c108ffe3eeb160cdc2be61b89e3a7fda21a9a86acce1b0d30a196535"
+    },
+    {
+      "bytes": 6723,
+      "lines": 225,
+      "path": "src/target/medium.rs",
+      "sha256": "1eb0b561b9820d5e40e964fa1730092f58b9db92cc1ef2353b72d7c888214138"
+    },
+    {
+      "bytes": 22106,
+      "lines": 603,
+      "path": "src/target/mod.rs",
+      "sha256": "2bfca616af52b05164aed9c85bbb0572aed6dcf7f61a61bb0f270f751d107409"
+    },
+    {
+      "bytes": 44896,
+      "lines": 1503,
+      "path": "src/wasm/compile.rs",
+      "sha256": "1eb11dc34206825612f30315d6cc14ea20eb9f7cbdb772e2107ef514649595a4"
+    },
+    {
+      "bytes": 17274,
+      "lines": 510,
+      "path": "src/wasm/decode.rs",
+      "sha256": "f8924a76d9a2c69b3a701d0f025594728e3ba700c7e19591211d16c758da22ce"
+    },
+    {
+      "bytes": 67993,
+      "lines": 1809,
+      "path": "src/wasm/exec.rs",
+      "sha256": "15dc39563ed7706c1443bff11c6a73b032304ce42deddd9ae4d5eb587d2ff7f9"
+    },
+    {
+      "bytes": 7170,
+      "lines": 216,
+      "path": "src/wasm/fuse.rs",
+      "sha256": "984d635c6cd0784f139a9868c5e9bad00875b0fbbc6656e12e5c4be5120c5917"
+    },
+    {
+      "bytes": 3665,
+      "lines": 117,
+      "path": "src/wasm/inline.rs",
+      "sha256": "1e95b920bab8a408fed5d07bec3e24c7c009e6107ceac84776e15c3ee973e69d"
+    },
+    {
+      "bytes": 17498,
+      "lines": 536,
+      "path": "src/wasm/js.rs",
+      "sha256": "a3583f909ca396c2389cb44b8af1d9558a3fee0afe95aa358774dab5069902f2"
+    },
+    {
+      "bytes": 2281,
+      "lines": 100,
+      "path": "src/wasm/mod.rs",
+      "sha256": "973799cc3d992326ff47902b74da0434c97611ceb88fec8fd6b3a2040834954c"
+    },
+    {
+      "bytes": 12977,
+      "lines": 375,
+      "path": "src/wasm/native.rs",
+      "sha256": "d2a36d868353386b7cb7bd92494c9ab4558ffa12fc35f6d898ff6c3a76e320a2"
+    },
+    {
+      "bytes": 41993,
+      "lines": 1224,
+      "path": "src/wasm/sim.rs",
+      "sha256": "950dfe774ba6f955c939045f863a283b4dc7978502eb8917cd2a0cb6fd65409e"
+    },
+    {
+      "bytes": 43690,
+      "lines": 1918,
+      "path": "src/wasm/specialize.rs",
+      "sha256": "fc7f9749583b4b2bef2e53f6cd9accf446bf2c0fa169e9c96c125f499591ebdc"
+    },
+    {
+      "bytes": 25669,
+      "lines": 693,
+      "path": "src/wire/anthropic.rs",
+      "sha256": "5439d094edc975318959727a4f7ccf0b6e107b84fe37a00989b434e6395b0f48"
+    },
+    {
+      "bytes": 28089,
+      "lines": 775,
+      "path": "src/wire/diff.rs",
+      "sha256": "9f4f74e4e784b49774617b8a60f2280507e886ff41d36412f2bea105bec9c015"
+    },
+    {
+      "bytes": 10105,
+      "lines": 342,
+      "path": "src/wire/json.rs",
+      "sha256": "cb82d9cc1e503bbde9fbd4b86f3ea79bc4eeb501a1c11f10ef89746ff45134e6"
+    },
+    {
+      "bytes": 13832,
+      "lines": 441,
+      "path": "src/wire/mod.rs",
+      "sha256": "2acb900d59b8e84f622b985e6aa705171b29ce099cab2cfb77f1009e166b8654"
+    },
+    {
+      "bytes": 24156,
+      "lines": 685,
+      "path": "src/wire/openai.rs",
+      "sha256": "663d92283a93d5c69929e7005f8328ad0db61249f5f7c2619740bb0d01ece78e"
+    }
+  ],
+  "state": "reference-pin-not-full-bootstrap"
+}

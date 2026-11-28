@@ -1,0 +1,397 @@
+harness front_lex
+
+const source_bytes_max: u64 = 131072
+const source_conversion_bytes_max: u64 = 393216
+const tokens_bytes_max: u64 = 2752525
+const result_bytes_max: u64 = 5505053
+const token_header_bytes: u64 = 13
+const word_bytes: u64 = 4
+const number_bytes: u64 = 8
+const byte_radix: u64 = 256
+const ascii_limit: u64 = 128
+const continuation_limit: u64 = 192
+const tab_byte: u64 = 9
+const carriage_return_byte: u64 = 13
+const decimal_radix: u64 = 10
+const hex_radix: u64 = 16
+const decimal_digits_max: u64 = 20
+const number_max: u64 = 18446744073709551615
+const scan_fields_max: u64 = 5
+const scan_end: u64 = 0
+const scan_kind: u64 = 1
+const scan_value: u64 = 2
+const scan_category: u64 = 3
+const scan_error_at: u64 = 4
+const position_fields_max: u64 = 2
+const position_line: u64 = 0
+const position_column: u64 = 1
+const token_name: u64 = 1
+const token_number: u64 = 2
+const token_text: u64 = 3
+const token_symbol: u64 = 4
+const token_end: u64 = 5
+const error_number_overflow: u64 = 1
+const error_hex_no_digits: u64 = 2
+const error_number_letter: u64 = 3
+const error_byte_escape: u64 = 4
+const error_byte_character: u64 = 5
+const error_byte_unclosed: u64 = 6
+const error_text_eof: u64 = 7
+const error_text_newline: u64 = 8
+const error_text_escape: u64 = 9
+const error_character: u64 = 10
+
+tool read_file(file_path: text) -> text effect none
+tool write_bytes(file_path: text, hex: text) -> text effect idempotent
+
+fn decimal(value: u64) -> text {
+  var reversed: bytes<decimal_digits_max> = []
+  var rest = value
+  push reversed '0' + rest % decimal_radix
+  rest = rest / decimal_radix
+  loop digit below decimal_digits_max while rest > 0 {
+    push reversed '0' + rest % decimal_radix
+    rest = rest / decimal_radix
+  }
+  var out: bytes<decimal_digits_max> = []
+  loop digit below decimal_digits_max while digit < len(reversed) {
+    push out reversed[len(reversed) - 1 - digit]
+  }
+  return text_of(out)
+}
+
+fn failure(line: u64, column: u64, category: u64) -> text {
+  return "error " ++ decimal(line) ++ " " ++ decimal(column) ++ " " ++ decimal(category)
+}
+
+fn alphabetic(byte: u64) -> bool {
+  return (byte >= 'a' and byte <= 'z') or (byte >= 'A' and byte <= 'Z')
+}
+
+fn ascii_digit(byte: u64) -> bool {
+  return byte >= '0' and byte <= '9'
+}
+
+fn whitespace(byte: u64) -> bool {
+  return byte == ' ' or byte == tab_byte or byte == '\n' or byte == carriage_return_byte
+}
+
+fn hexadecimal(byte: u64) -> u64 {
+  var value = hex_radix
+  if ascii_digit(byte) { value = byte - '0' }
+  if byte >= 'a' and byte <= 'f' { value = byte - 'a' + decimal_radix }
+  if byte >= 'A' and byte <= 'F' { value = byte - 'A' + decimal_radix }
+  return value
+}
+
+fn scan_result(end: u64, kind: u64, value: u64, category: u64, error_at: u64) -> list<u64, scan_fields_max> {
+  var result: list<u64, scan_fields_max> = []
+  push result end
+  push result kind
+  push result value
+  push result category
+  push result error_at
+  return result
+}
+
+fn position(source: bytes<source_bytes_max>, start: u64, end: u64, line: u64, column: u64) -> list<u64, position_fields_max> {
+  var next_line = line
+  var next_column = column
+  var at = start
+  loop byte below source_bytes_max while at < end {
+    let current = source[at]
+    if current == '\n' {
+      next_line = next_line + 1
+      next_column = 1
+    } else {
+      if current < ascii_limit or current >= continuation_limit { next_column = next_column + 1 }
+    }
+    at = at + 1
+  }
+  var result: list<u64, position_fields_max> = []
+  push result next_line
+  push result next_column
+  return result
+}
+
+fn name(source: bytes<source_bytes_max>, start: u64) -> list<u64, scan_fields_max> {
+  var at = start
+  var done = false
+  loop byte below source_bytes_max while at < len(source) and not done {
+    let current = source[at]
+    if alphabetic(current) or ascii_digit(current) or current == '_' { at = at + 1 } else { done = true }
+  }
+  return scan_result(at, token_name, 0, 0, start)
+}
+
+fn number(source: bytes<source_bytes_max>, start: u64) -> list<u64, scan_fields_max> {
+  var at = start
+  var radix = decimal_radix
+  if source[start] == '0' {
+    if start + 1 < len(source) {
+      if source[start + 1] == 'x' { radix = hex_radix }
+    }
+  }
+  if radix == hex_radix { at = at + 2 }
+  var value = 0
+  var digits = 0
+  var category = 0
+  var error_at = start
+  var done = false
+  loop byte below source_bytes_max while at < len(source) and not done and category == 0 {
+    let current = source[at]
+    if current == '_' {
+      at = at + 1
+    } else {
+      var decoded = hexadecimal(current)
+      if decoded >= radix {
+        done = true
+      } else {
+        if value > (number_max - decoded) / radix {
+          category = error_number_overflow
+        } else {
+          value = value * radix + decoded
+          digits = digits + 1
+          at = at + 1
+        }
+      }
+    }
+  }
+  if category == 0 {
+    if radix == hex_radix and digits == 0 {
+      category = error_hex_no_digits
+    } else {
+      if at < len(source) {
+        if alphabetic(source[at]) {
+          category = error_number_letter
+          error_at = at
+        }
+      }
+    }
+  }
+  return scan_result(at, token_number, value, category, error_at)
+}
+
+fn byte_literal(source: bytes<source_bytes_max>, start: u64) -> list<u64, scan_fields_max> {
+  var at = start + 1
+  var value = 0
+  var category = 0
+  if at >= len(source) {
+    category = error_byte_character
+  } else {
+    let current = source[at]
+    if current == '\\' {
+      at = at + 1
+      if at >= len(source) {
+        category = error_byte_escape
+      } else {
+        let escaped = source[at]
+        if escaped == '\'' or escaped == '\\' or escaped == 'n' {
+          value = escaped
+          if escaped == 'n' { value = '\n' }
+        } else {
+          category = error_byte_escape
+        }
+      }
+    } else {
+      if current < ascii_limit and current != '\'' and current != '\n' {
+        value = current
+      } else {
+        category = error_byte_character
+      }
+    }
+  }
+  if category == 0 {
+    at = at + 1
+    if at >= len(source) {
+      category = error_byte_unclosed
+    } else {
+      if source[at] != '\'' { category = error_byte_unclosed } else { at = at + 1 }
+    }
+  }
+  return scan_result(at, token_number, value, category, start)
+}
+
+fn text_literal(source: bytes<source_bytes_max>, start: u64) -> list<u64, scan_fields_max> {
+  var at = start + 1
+  var category = 0
+  var error_at = start
+  var closed = false
+  loop byte below source_bytes_max while at < len(source) and category == 0 and not closed {
+    let current = source[at]
+    if current == '"' {
+      at = at + 1
+      closed = true
+    } else {
+      if current == '\n' {
+        category = error_text_newline
+      } else {
+        if current == '\\' {
+          let escape_at = at
+          at = at + 1
+          var valid = false
+          if at < len(source) {
+            let escaped = source[at]
+            valid = escaped == '"' or escaped == '\\' or escaped == 'n'
+          }
+          if valid {
+            at = at + 1
+          } else {
+            category = error_text_escape
+            error_at = escape_at
+          }
+        } else {
+          at = at + 1
+        }
+      }
+    }
+  }
+  if category == 0 and not closed { category = error_text_eof }
+  return scan_result(at, token_text, 0, category, error_at)
+}
+
+fn symbol(source: bytes<source_bytes_max>, start: u64) -> list<u64, scan_fields_max> {
+  let current = source[start]
+  var width = 0
+  if current == '{' or current == '}' or current == '(' or current == ')' or current == '<' or current == '>' or current == ',' or current == ':' or current == '=' or current == '+' or current == '-' or current == '*' or current == '/' or current == '%' or current == '[' or current == ']' or current == '.' or current == '|' {
+    width = 1
+  }
+  if start + 1 < len(source) {
+    let next = source[start + 1]
+    if next == '=' {
+      if current == '<' or current == '>' or current == '=' or current == '!' { width = 2 }
+    }
+    if next == '>' {
+      if current == '-' or current == '=' { width = 2 }
+    }
+    if current == '+' and next == '+' { width = 2 }
+  }
+  var category = 0
+  if width == 0 { category = error_character }
+  return scan_result(start + width, token_symbol, 0, category, start)
+}
+
+fn scan(source: bytes<source_bytes_max>, start: u64) -> list<u64, scan_fields_max> {
+  let current = source[start]
+  if alphabetic(current) or current == '_' { return name(source, start) }
+  if ascii_digit(current) { return number(source, start) }
+  if current == '"' { return text_literal(source, start) }
+  if current == '\'' { return byte_literal(source, start) }
+  return symbol(source, start)
+}
+
+fn little_endian(value: u64, width: u64) -> bytes<number_bytes> {
+  var out: bytes<number_bytes> = []
+  var rest = value
+  loop byte below number_bytes while byte < width {
+    push out rest % byte_radix
+    rest = rest / byte_radix
+  }
+  return out
+}
+
+fn header(kind: u64, line: u64, column: u64, size: u64) -> bytes<token_header_bytes> {
+  var out: bytes<token_header_bytes> = []
+  push out kind
+  push out little_endian(line, word_bytes)
+  push out little_endian(column, word_bytes)
+  push out little_endian(size, word_bytes)
+  return out
+}
+
+fn text_payload(source: bytes<source_bytes_max>, start: u64, end: u64) -> bytes<source_bytes_max> {
+  var out: bytes<source_bytes_max> = []
+  var at = start + 1
+  loop byte below source_bytes_max while at < end - 1 {
+    var value = source[at]
+    if value == '\\' {
+      at = at + 1
+      value = source[at]
+      if value == 'n' { value = '\n' }
+    }
+    push out value
+    at = at + 1
+  }
+  return out
+}
+
+fn payload(source: bytes<source_bytes_max>, start: u64, scanned: list<u64, scan_fields_max>) -> bytes<source_bytes_max> {
+  var out: bytes<source_bytes_max> = []
+  if scanned[scan_kind] == token_number {
+    push out little_endian(scanned[scan_value], number_bytes)
+  } else {
+    if scanned[scan_kind] == token_text {
+      push out text_payload(source, start, scanned[scan_end])
+    } else {
+      push out slice(source, start, scanned[scan_end])
+    }
+  }
+  return out
+}
+
+fn tokenize_source(input: text) -> text {
+  let source: bytes<source_bytes_max> = bytes_of(input)
+  var out: bytes<tokens_bytes_max> = []
+  var at = 0
+  var line = 1
+  var column = 1
+  var error = ""
+  loop token below source_bytes_max while at < len(source) and error == "" {
+    if whitespace(source[at]) {
+      let next = position(source, at, at + 1, line, column)
+      line = next[position_line]
+      column = next[position_column]
+      at = at + 1
+    } else {
+      let scanned = scan(source, at)
+      if scanned[scan_category] != 0 {
+        let where = position(source, at, scanned[scan_error_at], line, column)
+        error = failure(where[position_line], where[position_column], scanned[scan_category])
+      } else {
+        let value = payload(source, at, scanned)
+        push out header(scanned[scan_kind], line, column, len(value))
+        push out value
+        let next = position(source, at, scanned[scan_end], line, column)
+        line = next[position_line]
+        column = next[position_column]
+        at = scanned[scan_end]
+      }
+    }
+  }
+  if error != "" { return error }
+  push out header(token_end, line, column, 0)
+  return "ok " ++ hex_of(out)
+}
+
+fn source_size(input: text) -> u64 {
+  let source: bytes<source_conversion_bytes_max> = bytes_of(input)
+  return len(source)
+}
+
+fn tokenize(input: text) -> text {
+  if len(input) > source_bytes_max { return "bound source_bytes_max" }
+  if source_size(input) > source_bytes_max { return "bound source_bytes_max" }
+  return tokenize_source(input)
+}
+
+fn hex_result(result: text) -> text {
+  let encoded: bytes<result_bytes_max> = bytes_of(result)
+  return hex_of(encoded)
+}
+
+on tokenize(input: text) -> text {
+  return tokenize(input)
+}
+
+on compile(input_path: text, output_path: text) -> text {
+  match read_file(input_path) {
+    ok(source) => {
+      let result = tokenize(source)
+      match write_bytes(output_path, hex_result(result)) {
+        ok(written) => { return written }
+        failed(error) => { return error }
+      }
+    }
+    failed(error) => { return error }
+  }
+}
