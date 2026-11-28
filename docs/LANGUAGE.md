@@ -6245,7 +6245,7 @@ when every program there moved to compiled WebAssembly.
 
 ```console
 $ hl check examples/autoresearch.hl | grep -E 'handler prompt: no_overflow|proved for'
-  proved handler prompt: no_overflow: 38 arithmetic operation(s) proved in range; invariant_preserved: 0 invariant check(s) at returns and trap points; push_bound: 8 push(es) proved below capacity (261650 prover steps)
+  proved handler prompt: no_overflow: 42 arithmetic operation(s) proved in range; invariant_preserved: 0 invariant check(s) at returns and trap points; push_bound: 8 push(es) proved below capacity (447503 prover steps)
 examples/autoresearch.hl: proved for native-jsonl, native-sqlite, server-postgres, cloudflare, vercel
 ```
 
