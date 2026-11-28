@@ -1,0 +1,117 @@
+type cm_pair = cm_pair_failed(text) | cm_pair_passed(text, text)
+
+fn cm_skip(events: bytes<pg_output_bytes_max>, at: u64) -> u64 {
+  var cursor = at
+  loop option below pg_tokens_max {
+    if ck_tag(events, cursor) != 4 { return ck_skip(events, cursor) }
+    let present = ex_expect(ck_first(events, cursor) <= 1, ck_first(events, cursor))
+    cursor = ck_next(events, cursor)
+    if present == 0 { return cursor }
+  }
+  return ex_expect(false, cursor)
+}
+
+fn cm_field(events: bytes<pg_output_bytes_max>, at: u64, index: u64) -> u64 {
+  let checked = ex_expect(ck_tag(events, at) == 1, index)
+  let bounded = ex_expect(checked < pg_tokens_max, checked)
+  var cursor = ck_next(events, at)
+  loop field below pg_tokens_max while field < bounded { cursor = cm_skip(events, cursor) }
+  return cursor
+}
+
+fn cm_option_token(events: bytes<pg_output_bytes_max>, at: u64) -> u64 {
+  let present = ex_expect(ck_tag(events, at) == 4, ck_first(events, at))
+  if present == 0 { return pg_absent }
+  let named = ex_expect(present == 1, ck_next(events, at))
+  return ex_expect(ck_tag(events, named) == 3, ck_first(events, named))
+}
+
+fn cm_bound(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, constants: bytes<pg_output_bytes_max>, token: u64, what: text) -> ck_result {
+  let row = ck_find_constant(tokens, offsets, constants, token)
+  if row == pg_absent {
+    return ck_failed(ck_error(tokens, offsets, token, what ++ " must be a named constant: '" ++ ck_name(tokens, offsets, token) ++ "' is not a constant"))
+  }
+  let start = row * ck_constant_bytes
+  return ck_passed(hex_of(slice(constants, start, start + 3 * pg_word_bytes)))
+}
+
+fn cm_type_name(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, sums: bytes<pg_output_bytes_max>, nodes: bytes<pg_output_bytes_max>) -> text {
+  let count = ex_expect(len(nodes) % ck_type_node_bytes == 0, len(nodes) / ck_type_node_bytes)
+  let checked = ex_expect(count > 0 and count <= pg_depth_max, count)
+  var name = ""
+  loop node below pg_depth_max while node < checked {
+    let at = node * ck_type_node_bytes
+    let kind = ck_word(nodes, at)
+    if kind == 1 { name = "u64" }
+    if kind == 2 { name = "bool" }
+    if kind == 3 { name = "text" }
+    if kind == 4 { name = ck_sum_name(tokens, offsets, sums, ck_word(nodes, at + pg_word_bytes)) }
+    if kind == 5 { name = "list<" ++ name ++ ", " ++ ck_name(tokens, offsets, ck_word(nodes, at + 2 * pg_word_bytes)) ++ ">" }
+    if kind == 6 { name = "known<" ++ name ++ ">" }
+    if kind == 7 { name = "maybe<" ++ name ++ ">" }
+    if kind == 8 { name = "blob<" ++ ck_name(tokens, offsets, ck_word(nodes, at + 2 * pg_word_bytes)) ++ ">" }
+    if kind == 9 { name = "bytes<" ++ ck_name(tokens, offsets, ck_word(nodes, at + 2 * pg_word_bytes)) ++ ">" }
+  }
+  return name
+}
+
+fn cm_reserved_name(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, token: u64, what: text) -> text {
+  let name = ck_name(tokens, offsets, token)
+  if cd_starts(name, "_climb_") { return ck_error(tokens, offsets, token, what ++ " '" ++ name ++ "': names starting with '_' are reserved") }
+  return ""
+}
+
+fn cm_reserved(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>) -> text {
+  loop item below pg_tokens_max while item < len(items) / pg_word_bytes {
+    let at = ck_word(items, item * pg_word_bytes)
+    let kind = ck_first(events, at)
+    if kind == 18 {
+      var field = ck_next(events, cm_field(events, at, 0))
+      loop visit below pg_tokens_max while ck_tag(events, field) != 6 {
+        let token = ck_first(events, cm_field(events, field, 0))
+        let error = cm_reserved_name(tokens, offsets, token, "state field")
+        if error != "" { return error }
+        field = cm_skip(events, field)
+      }
+      let complete = ex_expect(ck_tag(events, field) == 6, field)
+    } else {
+      var what = ""
+      if kind == 11 { what = "constant" }
+      if kind == 12 { what = "type" }
+      if kind == 13 { what = "tool" }
+      if kind == 19 { what = "invariant" }
+      if kind == 20 { what = "fn" }
+      if what != "" {
+        let token = ck_first(events, cm_field(events, at, 0))
+        let error = cm_reserved_name(tokens, offsets, token, what)
+        if error != "" { return error }
+      }
+    }
+  }
+  return ""
+}
+
+fn cm_unexpanded(events: bytes<pg_output_bytes_max>) -> bool {
+  var cursor = 0
+  loop event below ck_events_max while cursor < len(events) {
+    if ck_tag(events, cursor) == 1 {
+      if ck_first(events, cursor) == 117 { return true }
+    }
+    cursor = ck_next(events, cursor)
+  }
+  let complete = ex_expect(cursor == len(events), cursor)
+  return false
+}
+
+fn cm_frontier(events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>) -> ck_result {
+  var out: bytes<pg_output_bytes_max> = []
+  loop item below pg_tokens_max while item < len(items) / pg_word_bytes {
+    let at = ck_word(items, item * pg_word_bytes)
+    let kind = ck_first(events, at)
+    if kind != 11 and kind != 12 and kind != 17 {
+      if cd_field_bytes > pg_output_bytes_max - len(out) { return ck_failed("bound check_frontier_bytes_max") }
+      push out cd_pair(kind, at)
+    }
+  }
+  return ck_passed(hex_of(out))
+}
