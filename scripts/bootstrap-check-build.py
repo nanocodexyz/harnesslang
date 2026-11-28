@@ -80,7 +80,8 @@ def main():
     verify(inputs)
     for path in outputs:
         path.parent.mkdir(parents=True, exist_ok=True)
-    outputs[0].write_bytes(source)
+    with outputs[0].open("xb") as stream:
+        stream.write(source)
     manifest = {"kind": "HL source composition only; no checker execution", "source_ready_only": True,
                 "boundary": "Const and Type items only; other top-level items explicitly unsupported",
                 "parser": "existing HL parser executes internally before declaration semantics",
@@ -89,7 +90,8 @@ def main():
                 "inputs": [pin(path.relative_to(ROOT), data) for path, data in inputs.items()],
                 "output": pin(outputs[0], source)}
     verify(inputs)
-    outputs[1].write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+    with outputs[1].open("x", encoding="utf8") as stream:
+        stream.write(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
     print("bootstrap checker source composition: " + str(len(source)) + " bytes; not executed")
 
 
