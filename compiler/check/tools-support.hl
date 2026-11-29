@@ -101,9 +101,9 @@ fn tk_params_count(params: bytes<pg_output_bytes_max>) -> u64 {
   var tk_at = 0
   var tk_count = 0
   loop tk_param below pg_tokens_max while tk_at < len(params) {
-    let tk_header = ex_expect(cs_parameter_header_bytes <= len(params) - tk_at, tk_at)
-    let tk_size = ck_word(params, tk_header + pg_word_bytes)
-    let tk_start = tk_header + cs_parameter_header_bytes
+    let tk_parameter_header = ex_expect(cs_parameter_header_bytes <= len(params) - tk_at, tk_at)
+    let tk_size = ck_word(params, tk_parameter_header + pg_word_bytes)
+    let tk_start = tk_parameter_header + cs_parameter_header_bytes
     let tk_positive = ex_expect(tk_size > 0, tk_size)
     let tk_aligned = ex_expect(tk_positive % ck_type_node_bytes == 0, tk_positive)
     let tk_checked_size = ex_expect(tk_aligned <= len(params) - tk_start, tk_aligned)
@@ -117,7 +117,7 @@ fn tk_params_count(params: bytes<pg_output_bytes_max>) -> u64 {
 fn tk_defaults_count(events: bytes<pg_output_bytes_max>, defaults: u64) -> u64 {
   var tk_at = ex_expect(ck_tag(events, defaults) == 5, defaults + pg_event_bytes)
   var tk_count = 0
-  loop tk_default below pg_tokens_max while ck_tag(events, tk_at) != 6 {
+  loop tk_default_scan below pg_tokens_max while ck_tag(events, tk_at) != 6 {
     let tk_present = ex_expect(ck_tag(events, tk_at) == 4, ck_first(events, tk_at))
     let tk_checked_present = ex_expect(tk_present <= 1, tk_present)
     tk_at = cm_skip(events, tk_at)
@@ -171,8 +171,8 @@ fn tk_defaults(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_byte
 }
 
 fn tk_parameter_end(framed: bytes<pg_output_bytes_max>, tk_at: u64) -> u64 {
-  let tk_header = ex_expect(tk_at <= len(framed), tk_at)
-  let tk_checked_header = ex_expect(cs_parameter_header_bytes <= len(framed) - tk_header, tk_header)
+  let tk_parameter_header = ex_expect(tk_at <= len(framed), tk_at)
+  let tk_checked_header = ex_expect(cs_parameter_header_bytes <= len(framed) - tk_parameter_header, tk_parameter_header)
   let tk_size = ck_word(framed, tk_checked_header + pg_word_bytes)
   let tk_start = tk_checked_header + cs_parameter_header_bytes
   let tk_positive = ex_expect(tk_size > 0, tk_size)

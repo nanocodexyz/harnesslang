@@ -1,6 +1,11 @@
 const PAYMENT_REF: u32 = ABSENT - 6;
 const TOOL_HEADER_WORDS: usize = 8;
 
+fn tk_output_bytes(value: usize) -> u32 {
+    assert!(value <= OUTPUT_BYTES_MAX);
+    u32::try_from(value).expect("output bound fits u32")
+}
+
 fn tk_append(out: &mut Vec<u8>, value: &[u8]) {
     assert!(value.len() <= OUTPUT_BYTES_MAX - out.len());
     out.extend_from_slice(value);

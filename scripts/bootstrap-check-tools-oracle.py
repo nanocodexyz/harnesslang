@@ -54,7 +54,7 @@ def generate(inputs):
     source = replace_once(source, 'let mut out = b"DCL2".to_vec();', 'let mut out = b"DCL3".to_vec();')
     source = replace_once(source, "words(&mut out, &[2, state.token(source.name.at)", "words(&mut out, &[3, state.token(source.name.at)")
     source = replace_once(source, "count(model.len()), count(settings.len()), count(frontier.len() / 8)",
-                          "count(model.len()), count(settings.len()), count(tools.len()), count(frontier.len() / 8)")
+                          "count(model.len()), count(settings.len()), tk_output_bytes(tools.len()), count(frontier.len() / 8)")
     source = replace_once(source, "&state.types, &model, &settings, &frontier.to_vec()", "&state.types, &model, &settings, &tools, &frontier.to_vec()")
     source = replace_once(source, "fn contains_climb(", inputs[TEMPLATE].decode("utf8") + "\nfn contains_climb(")
     return source.encode("utf8"), entities
