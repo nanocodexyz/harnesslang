@@ -1,0 +1,225 @@
+{
+  "version": 1,
+  "status": "source-derived expectations; not executed",
+  "catalog_role": "independent declarative case catalog; not consumed by native_cascade_flow.py and not its implemented case matrix",
+  "runner_relationship": {
+    "catalog_defaults": "gpt-6-luna -> gpt-6.1-terra; explicit high main effort; reviewer off unless overridden",
+    "runner_defaults": "gpt-6-luna -> gpt-6.1-sol; default medium main effort; reviewer enabled",
+    "coverage": "Catalog cases and proposed mutations are not runner coverage. Runner source owns its separate fixed expectations and any oracle-negative checks. No automatic cross-validation or execution connects these artifacts."
+  },
+  "runtime_cases": 0,
+  "repository": "nanocodexyz/harnesslang",
+  "base": "0ea6ed9d3736c9289c182cb9e26990d5f6ddfab6",
+  "canonical_sha256": {
+    "examples/codex_agent.hl": "6675a5dd5616ec6546cf88ca0e1e95cb6f1fd9dd07a671b92942b3fe8ae0b045",
+    "examples/entry.hl": "58c955003f3bf62d49c9c8ab1367903dc07a77732fde8bb4063520b225cd411e",
+    "hosts/native/src/main.rs": "49177657310b1049a01cbb995aac975daf7f3e0ea5187140331245eb400064a7",
+    "hosts/native/src/wire.rs": "7e81f43080203f2fd5ce9c064d3e94c9d14a101350a93a7bf01a80e78b0463c9",
+    "scripts/fixtures/src/bin/mock_responses.rs": "0112e759028367f7dad0a125b1c51c29fade023cbb22c1d506272203ca43c6b8",
+    "src/emit/wasm/runtime/wire.wat": "fc950dcabed66c7ef1270d2d047cb982c639d3516989798e5455ca810c4bf472"
+  },
+  "scope": {
+    "source": "unmodified examples/codex_agent.hl and examples/entry.hl",
+    "host": "existing native-jsonl host and mock-responses fixture",
+    "forbidden_substitutions": ["function replacements", "stub phase endpoints", "synthetic configured state", "synthetic escalated state", "new generic Responses server"],
+    "claim": "static contract only; no runtime, model-quality, acceptance, compliance or speed result"
+  },
+  "evidence": {
+    "bounded_checks_and_review": ["examples/codex_agent.hl:22-33", "examples/codex_agent.hl:229-231"],
+    "default_two_checks": ["examples/entry.hl:65-70"],
+    "configure": ["examples/codex_agent.hl:687-718", "hosts/native/src/main.rs:261-297", "hosts/native/src/main.rs:542-579"],
+    "turn_order": ["examples/codex_agent.hl:550-571", "examples/codex_agent.hl:721-730", "examples/codex_agent.hl:760-778"],
+    "verdict": ["examples/codex_agent.hl:574-583"],
+    "session_sticky_model": ["examples/codex_agent.hl:586-610", "examples/codex_agent.hl:687-718", "examples/codex_agent.hl:721-730"],
+    "outgoing_model_and_effort": ["examples/codex_agent.hl:374-388", "examples/codex_agent.hl:420-421", "examples/codex_agent.hl:639-644"],
+    "review": ["examples/codex_agent.hl:362-367", "examples/codex_agent.hl:618-636"],
+    "native_body_composition": ["src/emit/wasm/runtime/wire.wat:776-815", "hosts/native/src/host.rs:461-477", "hosts/native/src/wire.rs:108-136"],
+    "mock_selection_and_log": ["scripts/fixtures/src/bin/mock_responses.rs:170-269", "scripts/fixtures/src/bin/mock_responses.rs:304-339", "scripts/fixtures/src/bin/mock_responses.rs:563-586", "scripts/fixtures/src/bin/mock_responses.rs:615-624"],
+    "resume_and_replay": ["hosts/native/src/main.rs:508-529", "hosts/native/src/main.rs:636-668", "src/emit/wasm/runtime/run.wat:184-224"]
+  },
+  "wire_contract": {
+    "trace_columns": ["phase", "model", "reasoning.effort", "mock_script_index"],
+    "phase_detection": "Use instructions plus the final input user message, not model name alone. Reviewer instructions start 'You review the work'; other requests are main-agent requests. Distinguish initial/check/escalation/review-fix using the last input user message.",
+    "main_tool_choice": "auto",
+    "review_tool_choice": "none",
+    "review_effort": "low",
+    "review_model": "current request_model, including after escalation; not an independent fixed reviewer model",
+    "body": "head + '[' + preamble and rendered context in order + ']' + tail",
+    "main_preamble": "environment_context and optional AGENTS.md before transcript entries",
+    "review_preamble": "empty; transcript plus trailing review_ask task message",
+    "required": {"store": false, "stream": true, "include": ["reasoning.encrypted_content"]},
+    "log": "MOCK_REQUEST_LOG records every parsed HTTP body before path/body validation; count and validate all lines, including rejected requests",
+    "compose_observability": "Wire can establish headers/body reflect the selected model. It cannot establish the exact internal compose call count or distinguish observationally equivalent call orders."
+  },
+  "mock_contract": {
+    "script_format": "JSON array of existing mock-responses steps: answer/text, optional expect, calls, faults, incomplete, delay_ms",
+    "selection": "index equals number of reasoning items in outgoing input, not HTTP request count",
+    "review_nonadvance": "Reviewer replies are not appended to canonical context. The next main request reuses the review's script index. A later prompt also initially reuses the final review's index.",
+    "expect_limit": "expect searches any user message in full history, not specifically the final message; independent wire assertions must inspect the final user message",
+    "server_lifetime": "Keep one existing mock process alive for each session across later prompts/resume/replay: it validates encrypted reasoning against its in-memory issued set. A fresh mock cannot validate old encrypted reasoning without unsupported state seeding.",
+    "review_transport": "Use reviewer='on' on the same existing mock; a separate fresh reviewer mock lacks the main transcript's issued reasoning set.",
+    "bounded_future_run": "Provide explicit rounds and subprocess timeout. Reject extra/missing logged requests; do not accept no-script-step 400s as successful mutation detection."
+  },
+  "case_defaults": {
+    "model_name": "gpt-6-luna",
+    "requested_effort": "high",
+    "escalate_model": "gpt-6.1-terra",
+    "reviewer": "",
+    "rounds": 8,
+    "starting_session": "fresh journal; real configure/probe; no seeded state"
+  },
+  "cases": [
+    {
+      "id": "explicit-zero-no-escalation",
+      "finish_checks": "0",
+      "script": [{"answer": "initial\nVERDICT: FAIL"}],
+      "wire": [["initial", "gpt-6-luna", "high", 0]],
+      "completed": "initial\nVERDICT: FAIL"
+    },
+    {
+      "id": "explicit-one-fail",
+      "finish_checks": "1",
+      "script": [{"answer": "initial"}, {"answer": "check-one\nVERDICT: FAIL"}, {"answer": "escalation\nVERDICT: FAIL"}],
+      "wire": [["initial", "gpt-6-luna", "high", 0], ["check", "gpt-6-luna", "high", 1], ["escalation", "gpt-6.1-terra", "high", 2]],
+      "completed": "escalation\nVERDICT: FAIL"
+    },
+    {
+      "id": "explicit-two-pass-keeps-second-check",
+      "finish_checks": "2",
+      "script": [{"answer": "initial\nVERDICT: PASS"}, {"answer": "check-one\nVERDICT: PASS"}, {"answer": "check-two\nVERDICT: PASS"}],
+      "wire": [["initial", "gpt-6-luna", "high", 0], ["check", "gpt-6-luna", "high", 1], ["check", "gpt-6-luna", "high", 2]],
+      "completed": "check-two\nVERDICT: PASS"
+    },
+    {
+      "id": "default-two-through-entry",
+      "entry_finish_checks_flag": null,
+      "overrides": {"requested_effort": "default"},
+      "script": [{"answer": "initial"}, {"answer": "check-one\nVERDICT: PASS"}, {"answer": "check-two\nVERDICT: PASS"}],
+      "wire": [["initial", "gpt-6-luna", "medium", 0], ["check", "gpt-6-luna", "medium", 1], ["check", "gpt-6-luna", "medium", 2]],
+      "completed": "check-two\nVERDICT: PASS",
+      "constraint": "Omit --finish-checks in real entry invocation; explicitly passing 2 does not cover the CLI default."
+    },
+    {
+      "id": "explicit-two-fail-session-escalates-once",
+      "finish_checks": "2",
+      "script": [{"answer": "initial"}, {"answer": "check-one\nVERDICT: FAIL"}, {"answer": "escalation\nVERDICT: FAIL"}, {"answer": "check-two\nVERDICT: FAIL"}],
+      "wire": [["initial", "gpt-6-luna", "high", 0], ["check", "gpt-6-luna", "high", 1], ["escalation", "gpt-6.1-terra", "high", 2], ["check", "gpt-6.1-terra", "high", 3]],
+      "completed": "check-two\nVERDICT: FAIL"
+    },
+    {
+      "id": "explicit-two-missing-verdict",
+      "finish_checks": "2",
+      "script": [{"answer": "initial"}, {"answer": "unverified"}, {"answer": "escalation"}, {"answer": "check-two\nVERDICT: PASS"}],
+      "wire": [["initial", "gpt-6-luna", "high", 0], ["check", "gpt-6-luna", "high", 1], ["escalation", "gpt-6.1-terra", "high", 2], ["check", "gpt-6.1-terra", "high", 3]],
+      "completed": "check-two\nVERDICT: PASS"
+    },
+    {
+      "id": "explicit-two-late-fail",
+      "finish_checks": "2",
+      "script": [{"answer": "initial"}, {"answer": "check-one\nVERDICT: PASS"}, {"answer": "check-two\nVERDICT: FAIL"}, {"answer": "escalation\nVERDICT: PASS"}],
+      "wire": [["initial", "gpt-6-luna", "high", 0], ["check", "gpt-6-luna", "high", 1], ["check", "gpt-6-luna", "high", 2], ["escalation", "gpt-6.1-terra", "high", 3]],
+      "completed": "escalation\nVERDICT: PASS"
+    },
+    {
+      "id": "no-target-check-fail-does-not-escalate",
+      "finish_checks": "1",
+      "overrides": {"escalate_model": ""},
+      "script": [{"answer": "initial"}, {"answer": "check\nVERDICT: FAIL"}],
+      "wire": [["initial", "gpt-6-luna", "high", 0], ["check", "gpt-6-luna", "high", 1]],
+      "completed": "check\nVERDICT: FAIL"
+    },
+    {
+      "id": "default-sol-effort-remains-low-on-target",
+      "finish_checks": "1",
+      "overrides": {"model_name": "gpt-6-sol", "requested_effort": "default", "escalate_model": "gpt-6-luna"},
+      "script": [{"answer": "initial"}, {"answer": "check\nVERDICT: FAIL"}, {"answer": "escalation\nVERDICT: PASS"}],
+      "wire": [["initial", "gpt-6-sol", "low", 0], ["check", "gpt-6-sol", "low", 1], ["escalation", "gpt-6-luna", "low", 2]],
+      "completed": "escalation\nVERDICT: PASS"
+    },
+    {
+      "id": "review-done-keeps-main-final",
+      "finish_checks": "0",
+      "overrides": {"reviewer": "on"},
+      "script": [{"answer": "initial"}, {"answer": "DONE"}],
+      "wire": [["initial", "gpt-6-luna", "high", 0], ["review", "gpt-6-luna", "low", 1]],
+      "completed": "initial"
+    },
+    {
+      "id": "review-two-rejections-cap",
+      "finish_checks": "0",
+      "overrides": {"reviewer": "on"},
+      "script": [{"answer": "initial"}, {"answer": "NOT DONE\n1. First scripted finding."}, {"answer": "NOT DONE\n1. Second scripted finding."}],
+      "wire": [["initial", "gpt-6-luna", "high", 0], ["review", "gpt-6-luna", "low", 1], ["review-fix", "gpt-6-luna", "high", 1], ["review", "gpt-6-luna", "low", 2], ["review-fix", "gpt-6-luna", "high", 2]],
+      "completed": "NOT DONE\n1. Second scripted finding.",
+      "constraint": "The shared NOT DONE text is intentional: existing mock does not advance after review. This exercises control only, not useful task repair."
+    },
+    {
+      "id": "escalation-before-review-with-wire-model-refresh",
+      "finish_checks": "2",
+      "overrides": {"reviewer": "on"},
+      "script": [{"answer": "initial"}, {"answer": "check-one\nVERDICT: FAIL"}, {"answer": "escalation\nVERDICT: FAIL"}, {"answer": "check-two\nVERDICT: PASS"}, {"answer": "NOT DONE\n1. Scripted finding."}, {"answer": "DONE"}],
+      "wire": [["initial", "gpt-6-luna", "high", 0], ["check", "gpt-6-luna", "high", 1], ["escalation", "gpt-6.1-terra", "high", 2], ["check", "gpt-6.1-terra", "high", 3], ["review", "gpt-6.1-terra", "low", 4], ["review-fix", "gpt-6.1-terra", "high", 4], ["review", "gpt-6.1-terra", "low", 5]],
+      "completed": "NOT DONE\n1. Scripted finding."
+    }
+  ],
+  "lifecycle_case": {
+    "id": "sticky-later-prompt-rejected-configure-reconfigure-replay",
+    "initial_finish_checks": "1",
+    "script": [{"answer": "initial"}, {"answer": "check\nVERDICT: FAIL"}, {"answer": "escalation\nVERDICT: FAIL"}, {"answer": "later-initial"}, {"answer": "later-check\nVERDICT: FAIL"}, {"answer": "after-rejected-initial"}, {"answer": "after-rejected-check\nVERDICT: FAIL"}, {"answer": "reconfigured-final"}],
+    "actions": [
+      {"kind": "configure", "arguments": "case_defaults with finish_checks=1"},
+      {"kind": "prompt", "input": "first task", "wire": [["initial", "gpt-6-luna", "high", 0], ["check", "gpt-6-luna", "high", 1], ["escalation", "gpt-6.1-terra", "high", 2]], "completed": "escalation\nVERDICT: FAIL"},
+      {"kind": "prompt", "input": "different later task", "wire": [["initial", "gpt-6.1-terra", "high", 3], ["check", "gpt-6.1-terra", "high", 4]], "completed": "later-check\nVERDICT: FAIL"},
+      {"kind": "configure", "overrides": {"model_name": ""}, "failed": "the model id is empty", "new_wire_requests": 0},
+      {"kind": "prompt", "input": "task after rejected configure", "wire": [["initial", "gpt-6.1-terra", "high", 5], ["check", "gpt-6.1-terra", "high", 6]], "completed": "after-rejected-check\nVERDICT: FAIL"},
+      {"kind": "configure", "overrides": {"model_name": "gpt-6-sol", "requested_effort": "default", "finish_checks": "0", "escalate_model": "gpt-6.2-sol"}, "new_wire_requests": 0},
+      {"kind": "prompt", "input": "task after reconfigure", "wire": [["initial", "gpt-6.2-sol", "low", 7]], "completed": "reconfigured-final"},
+      {"kind": "replay-identical-completed-prompt", "new_wire_requests": 0, "completed": "reconfigured-final"}
+    ],
+    "constraint": "Use real sequential handler admissions on the same journal and the same mock. A completed prompt replay is not a later prompt. Distinct later tasks or an explicitly new turn are required. No per-prompt or per-configure escalated reset."
+  },
+  "verdict_response_cases": [
+    {"words": "VERDICT: PASS", "passes": true},
+    {"words": " checked\nVERDICT: PASS \n", "passes": true},
+    {"words": "prefix VERDICT: PASS", "passes": false},
+    {"words": "VERDICT: PASS\nnot verified", "passes": false},
+    {"words": "VERDICT: FAIL", "passes": false},
+    {"words": "", "passes": false, "mock_answer": "\n", "constraint": "Use a nonempty whitespace message: the existing mock emits no message item for an empty answer."},
+    {"repeated_pass_lines": 8, "passes": true},
+    {"repeated_pass_lines": 9, "passes": false}
+  ],
+  "input_rejections": [
+    {"field": "finish_checks", "values": ["", "3", "-1", "01"], "path": "direct configure handler", "expected": "argument rejection before handler body; not CLI omission default"},
+    {"field": "requested_effort", "values": ["", "max"], "path": "direct configure handler", "expected": "argument rejection before handler body"},
+    {"field": "model_name", "values": [""], "expected": "failed outcome before harness-state writes; previously sticky state retained; native run_plan can still overwrite configure.json before handler execution"}
+  ],
+  "resume_contract": {
+    "source_supported": true,
+    "runtime_cases": 0,
+    "completed_replay": "Same completed handler/args/turn returns saved finish and sends zero additional model requests.",
+    "unfinished_restart": "Same unfinished prompt/args/turn loads state before that turn, replays settled model replies with recorded settings, and continues unresolved work. Sticky selection must remain identical after replay reaches escalation.",
+    "not_promised": "No at-most-once HTTP dispatch claim across a process kill: an unresolved model request may be resent. A partially received stream is not terminal evidence.",
+    "future_observation": "Reuse existing codex-drill restart infrastructure, retain server reasoning state, record which model replies were terminally journaled at interruption, and compare resumed request model/effort plus final result against the uninterrupted contract. No restart or timing run occurred here."
+  },
+  "proposed_mutations_status": {"implementation": "unimplemented proposals only", "executed": 0, "caught": 0, "not_equivalent_to": "future runner oracle-negative checks that perturb captured observations; those do not mutate HL or establish semantic kills"},
+  "proposed_mutations": [
+    {"id": "response-pass-to-fail", "kind": "response", "change": "Replace first checked PASS with FAIL", "reject_by": "original expected trace gains target escalation, so exact request count/model order must disagree"},
+    {"id": "response-missing-verdict", "kind": "response", "change": "Replace checked PASS with unverified", "reject_by": "same exact trace disagreement; no suffix PASS must not be accepted"},
+    {"id": "response-invalid-pass-suffix", "kind": "response", "change": "Add trailing non-whitespace after VERDICT: PASS", "reject_by": "checked response must escalate; merely containing marker is insufficient"},
+    {"id": "wrong-target", "kind": "code", "change": "select_model assigns model_id instead of escalate_id", "reject_by": "escalation and subsequent actual outgoing model mismatch"},
+    {"id": "compose-before-select", "kind": "code", "change": "In escalate call compose before select_model", "reject_by": "first escalation outgoing model remains base despite selected state"},
+    {"id": "skip-compose", "kind": "code", "change": "Remove compose from escalate", "reject_by": "actual outgoing main/review model remains stale"},
+    {"id": "drop-sticky-guard", "kind": "code", "change": "Remove not escalated from escalation predicate", "reject_by": "second failing checked report or later prompt adds unwanted escalation request"},
+    {"id": "reset-on-prompt", "kind": "code", "change": "Reset escalated and recompute model/headers in on prompt", "reject_by": "later task outgoing model returns to base; violates documented sticky session"},
+    {"id": "reset-on-configure", "kind": "code", "change": "Reset escalated in configure", "reject_by": "successful reconfigure sends base rather than new target"},
+    {"id": "skip-second-pass-check", "kind": "code", "change": "Add not verdict_pass guard to checks_left branch", "reject_by": "explicit-two-pass and default-two request count shrink"},
+    {"id": "default-one", "kind": "code", "change": "Change entry omission default from 2 to 1", "reject_by": "omitted-flag default-two trace loses a check"},
+    {"id": "recompute-effort-on-escalate", "kind": "code", "change": "Call default_effort on escalation target", "reject_by": "explicit-high to terra outgoing effort becomes low rather than high; default-sol-low to luna alone cannot distinguish this fault because default_effort does not overwrite effort for luna"},
+    {"id": "wrong-review-model", "kind": "wire", "change": "Rewrite escalated review model to base model", "reject_by": "review-after-escalation model mismatch"},
+    {"id": "wrong-review-effort", "kind": "wire", "change": "Rewrite review reasoning.effort from low to high", "reject_by": "independent review wire effort assertion"},
+    {"id": "review-limit-three", "kind": "code", "change": "Raise reviews_max to 3", "reject_by": "review-two-rejections-cap expects exactly five requests; third review is excess"},
+    {"id": "drop-configure", "kind": "control", "change": "Attempt prompt on a fresh journal without configure", "reject_by": "requires configured rejects before any model request; no fake success"},
+    {"id": "replay-as-fresh", "kind": "control", "change": "Discard completed journal and label a fresh task execution replay", "reject_by": "new request count is not zero and journal continuity fails"}
+  ],
+  "mutation_credit": "All mutations are proposed only; none were executed or caught. A future mutation must reach its intended observation boundary and disagree with a fixed oracle; infrastructure/compile rejection or exhausting mock script is not a semantic catch."
+}
