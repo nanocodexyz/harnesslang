@@ -435,6 +435,7 @@ queue bootstrap-parse scripts/bootstrap-parse.sh
 queue bootstrap-program scripts/bootstrap-program.sh
 queue bootstrap-check scripts/bootstrap-check.sh
 queue bootstrap-model scripts/bootstrap-check-model.sh
+queue bootstrap-tools scripts/bootstrap-check-tools.sh
 queue climb-defaults python3 -B scripts/climb_defaults.py --host hosts/native/target/release/hl-host
 queue cascade python3 -B scripts/fixtures/cascade_drill.py --out "$(mktemp -d "$PWD/output/cascade.XXXXXXXX")"
 queue examples examples_pass
