@@ -932,3 +932,28 @@ RUSTUP_TOOLCHAIN=1.99.0 SHIPPY_REMOTE_BUILD=0 CARGO_NET_OFFLINE=true CARGO_BUILD
 ```
 
 The increment retains 779 new HL lines and 985 non-HL support lines, plus one root queue line. Compiler Rust remains 28094 lines; none was removed. Combining the HL lexer, parser and checker fragments produces one 220245-byte HL program. That is above its own unchanged 131072-byte source-input limit, so it has not checked itself. Finite runs under a per-process address-space limit do not prove memory bounds for every admitted input. This declaration-checking prefix is not a complete checker or a compiler written in HL. It has not established the bootstrap goal: an HL compiler building its successor, with those two HL compilers producing byte-identical compiler output.
+
+## 2026-11-28 HST — qualify the parser and declaration-checker integration
+
+Harnesslang (HL) is the language being compiled. This batch adds complete source parsing and a declaration-checker prefix: the first checker stage, restricted to constants and types. Source [b14904c](https://github.com/nanocodexyz/harnesslang/commit/b14904c2b3a77a909bc0085453ce884e960fa251) passed one complete local compiler-suite run with Rust and Cargo 1.99.0:
+
+```sh
+RUSTUP_TOOLCHAIN=1.99.0 SHIPPY_REMOTE_BUILD=0 CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=2 CHECK_JOBS=2 scripts/ci.sh
+```
+
+The command disables remote compilation, requests offline Cargo dependency resolution and allows two build/check workers. All tracked file bytes, source revision and clean worktree status were identical before and after. Build wrappers and default simulator seed ranges were unchanged: simulation 0..300, repeated execution 0..60, WebAssembly comparison 0..40, and native/platform comparison 0..10. The local check driver passed. The compiler's prover, which checks program bounds, accepted all 29 programs selected for proof by the suite on native-jsonl, native-sqlite, server-postgres, Cloudflare and Vercel. Every source-size ratchet, a limit that permits counts only to decrease, passed. Real Cloudflare/Vercel deployments were skipped because credentials were absent; local deployment fixtures passed. This is deterministic correctness qualification, not a speed or model-quality measurement.
+
+The normal suite invokes shell wrappers that compare HL results against actual Rust implementations. The HL code runs either in the Rust interpreter or as compiled WebAssembly loaded by `hl-host`, the reusable fixed native runtime. The expression/type parser wrapper passed 182 comparisons and rejected four deliberately faulty source variants on both the interpreter and compiled native-host paths. The complete-program parser wrapper passed 366 comparisons, four further source faults and seventeen separate inputs exercising byte-size and nesting-depth boundaries. Two resource fixtures test oversized-input lexer rejection only, not parser execution. The declaration-checker wrapper passed 328 comparisons and rejected four semantic source faults on both paths. Its comparisons comprise sixteen valid declarations, 31 semantic errors, eighteen parser errors, five lexical errors and 258 explicit unsupported results. Unsupported results are not semantic passes. Each comparison uses one input source. These 328 comparisons include all 241 Git-tracked HL sources plus 87 explicit fixtures, without exclusions. The declaration prefix reports unsupported for thirteen top-level item kinds outside constants/types, before it checks their semantics; those results are not valid programs.
+
+Before the full run, matching-source release builds produced the root Rust library/compiler executable and the separate native-host executable. Normal build caches were used: the root build restored two cached build units and compiled none; the native build compiled three units. Cache transport occurred under the preserved wrapper settings. Offline Cargo dependency resolution is not a claim of network isolation or a fresh-cache build.
+
+Final ratchets are unchanged:
+
+- Emitted source lines: 0.
+- Host lines beyond the reusable fixed hosts: 0.
+- Programs not run as WebAssembly: 0.
+- Host-policy lines outside fixed hosts: 0.
+- Compiler Rust lines: 28094.
+- All tracked fixed-host lines: 7384. The complete-suite log SHA256 is `03ba4b1fb286d47c3d512b89185164d677d98f8b92b1be68e74a2245ff1990c3`. This entry changes documentation only; every other tracked byte remains the qualified source.
+
+Production parsing/checking remains Rust. The HL declaration checker supports constants and types, not the remaining checker passes. Joining the HL lexer, parser and declaration-checker source fragments produces a 220245-byte checker program. That source exceeds the unchanged 131072-byte source-input policy and has not checked itself. These finite resource fixtures do not establish memory bounds for every admitted input. No compiler Rust was removed, no initial Rust compiler was frozen, and no HL compiler built a byte-identical successor. That last step is the bootstrap goal: Rust builds the complete HL compiler, which then builds its successor with identical compiler bytes. No paid model campaign ran.
