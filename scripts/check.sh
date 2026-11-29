@@ -433,7 +433,7 @@ queue shared-host node scripts/check-shared-host.mjs
 queue bootstrap-front scripts/bootstrap-front.sh
 queue bootstrap-parse scripts/bootstrap-parse.sh
 queue bootstrap-program scripts/bootstrap-program.sh
-queue bootstrap-profile python3 -B scripts/bootstrap-program-profile.py --out "$(mktemp -d "$PWD/output/bootstrap-profile.XXXXXXXX")/results" --hl "$PWD/$hl" --host "$PWD/hosts/native/target/release/hl-host"
+queue bootstrap-profile env RUSTUP_TOOLCHAIN=1.99.0 SHIPPY_REMOTE_BUILD=0 python3 -B scripts/bootstrap-program-profile.py --out "$(mktemp -d "$PWD/output/bootstrap-profile.XXXXXXXX")/results" --hl "$PWD/$hl" --host "$PWD/hosts/native/target/release/hl-host"
 queue bootstrap-check scripts/bootstrap-check.sh
 queue bootstrap-model scripts/bootstrap-check-model.sh
 queue bootstrap-tools scripts/bootstrap-check-tools.sh
