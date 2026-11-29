@@ -1,0 +1,115 @@
+fn cm_project(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, fields: bytes<pg_output_bytes_max>, types: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>) -> ck_result {
+  let cycle_error = cm_acyclic(tokens, offsets, events, items, sums, variants, fields, types)
+  if cycle_error != "" { return ck_failed(cycle_error) }
+  match cm_reply(tokens, offsets, events, items, constants, sums, variants, fields, types, model_data) {
+    ck_failed(message) => { return ck_failed(message) }
+    ck_passed(encoded_model) => {
+      let checked_model: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_model)
+      match cs_settings(tokens, offsets, events, items, constants, sums, variants, fields, types, checked_model) {
+        ck_failed(message) => { return ck_failed(message) }
+        ck_passed(encoded_settings) => {
+          let settings: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_settings)
+          match cm_frontier(events, items) {
+            ck_failed(message) => { return ck_failed(message) }
+            ck_passed(encoded_frontier) => {
+              let frontier: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_frontier)
+              return cm_projection(events, constants, sums, variants, fields, types, checked_model, settings, frontier)
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+fn cm_ordered(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, fields: bytes<pg_output_bytes_max>, types: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>) -> ck_result {
+  match cm_reorder(sums, variants, fields, types) {
+    cd_build_failed(message) => { return ck_failed(message) }
+    cd_build_passed(encoded_variants, encoded_fields, encoded_types) => {
+      let ordered_variants: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_variants)
+      let ordered_fields: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_fields)
+      let ordered_types: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_types)
+      return cm_project(tokens, offsets, events, items, constants, sums, ordered_variants, ordered_fields, ordered_types, model_data)
+    }
+  }
+}
+
+fn cm_bodies(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>) -> ck_result {
+  match cm_builtin_bodies(tokens, offsets, events, items, constants, model_data, sums) {
+    cd_build_failed(message) => { return ck_failed(message) }
+    cd_build_passed(encoded_variants, encoded_fields, encoded_types) => {
+      let variants: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_variants)
+      let fields: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_fields)
+      let types: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_types)
+      match cd_bodies_from(tokens, offsets, events, items, constants, sums, variants, fields, types) {
+        cd_build_failed(message) => { return ck_failed(message) }
+        cd_build_passed(built_variants, built_fields, built_types) => {
+          let all_variants: bytes<pg_output_bytes_max> = bytes_of_hex(built_variants)
+          let all_fields: bytes<pg_output_bytes_max> = bytes_of_hex(built_fields)
+          let all_types: bytes<pg_output_bytes_max> = bytes_of_hex(built_types)
+          return cm_ordered(tokens, offsets, events, items, constants, sums, all_variants, all_fields, all_types, model_data)
+        }
+      }
+    }
+  }
+}
+
+fn cm_sums(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, seed: bytes<pg_output_bytes_max>) -> ck_result {
+  var reply_token = pg_absent
+  if len(model_data) > 0 { reply_token = ck_word(model_data, 4 * pg_word_bytes) }
+  match cd_sums_from(tokens, offsets, events, items, seed, reply_token) {
+    ck_failed(message) => { return ck_failed(message) }
+    ck_passed(encoded_sums) => {
+      let sums: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_sums)
+      return cm_bodies(tokens, offsets, events, items, constants, sums, model_data)
+    }
+  }
+}
+
+fn cm_declare(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>) -> ck_result {
+  let limits = cd_limits()
+  let reserved = cm_reserved(tokens, offsets, events, items)
+  if reserved != "" { return ck_failed(reserved) }
+  match cd_constants(tokens, offsets, events, items) {
+    ck_failed(message) => { return ck_failed(message) }
+    ck_passed(encoded_constants) => {
+      let constants: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_constants)
+      match cm_prepare(tokens, offsets, events, items, constants) {
+        cm_pair_failed(message) => { return ck_failed(message) }
+        cm_pair_passed(encoded_model, encoded_sums) => {
+          let model_data: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_model)
+          let seed: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_sums)
+          return cm_sums(tokens, offsets, events, items, constants, model_data, seed)
+        }
+      }
+    }
+  }
+}
+
+fn cm_check(input: text) -> text {
+  let limits = ck_limits()
+  let parsed = pg_parse(input)
+  if before(parsed, " ") != "ok" { return parsed }
+  let tokens: bytes<pg_tokens_bytes_max> = bytes_of_hex(after(input, " "))
+  let offsets = ex_token_offsets(tokens)
+  let events: bytes<pg_output_bytes_max> = bytes_of_hex(after(parsed, " "))
+  if cm_unexpanded(events) { return "unsupported check prefix climb" }
+  match ck_scope_items(events, false) {
+    ck_failed(message) => { return message }
+    ck_passed(encoded_items) => {
+      let items: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_items)
+      match cm_declare(tokens, offsets, events, items) {
+        ck_failed(message) => { return message }
+        ck_passed(projection) => {
+          match cm_frontier(events, items) {
+            ck_failed(message) => { return message }
+            ck_passed(frontier) => {
+              if frontier != "" { return "pf " ++ projection }
+              return "ok " ++ projection
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -68,11 +68,22 @@ fn ck_find_constant(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens
   return pg_absent
 }
 
+fn cm_present(sums: bytes<pg_output_bytes_max>) -> bool {
+  return ck_word(sums, 2 * ck_sum_bytes) != pg_absent
+}
+
 fn ck_sum_name(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, sums: bytes<pg_output_bytes_max>, id: u64) -> text {
+  let reference = ck_word(sums, id * ck_sum_bytes)
   if id == 0 { return "call" }
-  if id == 1 { return "reply" }
+  if id == 1 {
+    if reference < pg_tokens_max { return ck_name(tokens, offsets, reference) }
+    return "reply"
+  }
   if id == 2 { return "entry" }
-  return ck_name(tokens, offsets, ck_word(sums, id * ck_sum_bytes))
+  if reference == pg_absent - 1 { return "stop" }
+  if reference == pg_absent - 2 { return "attempt" }
+  if reference == pg_absent - 3 { return "dispatched" }
+  return ck_name(tokens, offsets, reference)
 }
 
 fn ck_find_sum(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, sums: bytes<pg_output_bytes_max>, token: u64) -> u64 {
@@ -102,7 +113,7 @@ fn ck_quoted(value: text) -> text {
   return text_of(out)
 }
 
-fn ck_scope(events: bytes<pg_output_bytes_max>) -> ck_result {
+fn ck_scope_items(events: bytes<pg_output_bytes_max>, restricted: bool) -> ck_result {
   let root = ex_expect(ck_tag(events, 0) == 1, ck_first(events, 0))
   let named = ex_expect(root == 1, pg_event_bytes)
   let vector = ex_expect(ck_tag(events, named) == 3, named + pg_event_bytes)
@@ -110,7 +121,9 @@ fn ck_scope(events: bytes<pg_output_bytes_max>) -> ck_result {
   var items: bytes<pg_output_bytes_max> = []
   loop item below pg_tokens_max while ck_tag(events, cursor) != 6 {
     let kind = ex_expect(ck_tag(events, cursor) == 1, ck_first(events, cursor))
-    if kind != 11 and kind != 12 { return ck_failed("unsupported check declaration item " ++ ex_decimal(kind)) }
+    if restricted {
+      if kind != 11 and kind != 12 { return ck_failed("unsupported check declaration item " ++ ex_decimal(kind)) }
+    }
     if pg_word_bytes > pg_output_bytes_max - len(items) { return ck_failed("bound check_item_offsets_bytes_max") }
     push items ex_out_word(cursor)
     let next = ck_skip(events, cursor)
@@ -123,6 +136,8 @@ fn ck_scope(events: bytes<pg_output_bytes_max>) -> ck_result {
   let finished = ex_expect(checked == len(events), checked)
   return ck_passed(hex_of(items))
 }
+
+fn ck_scope(events: bytes<pg_output_bytes_max>) -> ck_result { return ck_scope_items(events, true) }
 
 fn ck_check(input: text) -> text {
   let limits = ck_limits()

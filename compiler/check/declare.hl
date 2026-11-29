@@ -137,17 +137,28 @@ fn cd_builtin_type(name: text) -> bool {
   return name == "u64" or name == "bool" or name == "text" or name == "list" or name == "known" or name == "maybe"
 }
 
-fn cd_sums(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>) -> ck_result {
-  var out: bytes<pg_output_bytes_max> = []
-  loop builtin below ck_builtin_sums { push out cd_pair(pg_absent, 0) }
+fn cd_sums_from(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, seed: bytes<pg_output_bytes_max>, reply_token: u64) -> ck_result {
+  var out = seed
+  var reply_registered = reply_token == pg_absent
   let count = len(items) / pg_word_bytes
   loop item below pg_tokens_max while item < count {
     let at = ck_word(items, item * pg_word_bytes)
     if ck_first(events, at) == 12 {
       let token = ck_first(events, at + pg_event_bytes)
       let name = ck_name(tokens, offsets, token)
+      var selected = false
+      if reply_token != pg_absent { selected = name == ck_name(tokens, offsets, reply_token) }
       let previous = ck_find_sum(tokens, offsets, out, token)
-      if cd_builtin_type(name) or previous != pg_absent {
+      var duplicate = previous != pg_absent
+      if selected and not reply_registered and previous == 1 {
+        duplicate = false
+        loop other below cd_sums_max while other < len(out) / ck_sum_bytes {
+          if other != 1 {
+            if ck_sum_name(tokens, offsets, out, other) == name { duplicate = true }
+          }
+        }
+      }
+      if cd_builtin_type(name) or duplicate {
         return ck_failed(ck_error(tokens, offsets, token, "type '" ++ name ++ "' is already declared or builtin"))
       }
       let body = at + 2 * pg_event_bytes
@@ -155,11 +166,27 @@ fn cd_sums(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_ma
       let checked_kind = ex_expect(body_kind == 26 or body_kind == 27, body_kind)
       var kind = 0
       if checked_kind == 27 { kind = 1 }
-      if ck_sum_bytes > pg_output_bytes_max - len(out) { return ck_failed("bound check_sums_bytes_max") }
-      push out cd_pair(token, kind)
+      if selected {
+        if kind == 1 { return ck_failed(ck_error(tokens, offsets, token, "reply type '" ++ name ++ "' is a text enum: a reply is a sum whose variants carry fields")) }
+        let name_bytes = ex_out_word(token)
+        loop byte below pg_word_bytes { set out[ck_sum_bytes + byte] = name_bytes[byte] }
+        reply_registered = true
+      } else {
+        if ck_sum_bytes > pg_output_bytes_max - len(out) { return ck_failed("bound check_sums_bytes_max") }
+        push out cd_pair(token, kind)
+      }
     }
   }
+  if not reply_registered {
+    return ck_failed(ck_error(tokens, offsets, reply_token, "the model's reply type '" ++ ck_name(tokens, offsets, reply_token) ++ "' is not a type this harness declares"))
+  }
   return ck_passed(hex_of(out))
+}
+
+fn cd_sums(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>) -> ck_result {
+  var seed: bytes<pg_output_bytes_max> = []
+  loop builtin below ck_builtin_sums { push seed cd_pair(pg_absent, 0) }
+  return cd_sums_from(tokens, offsets, events, items, seed, pg_absent)
 }
 
 fn cd_seen(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, seen: bytes<pg_output_bytes_max>, token: u64) -> bool {
@@ -260,21 +287,16 @@ fn cd_definition(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_by
   return cd_values(tokens, offsets, events, at, sum_id, field_base)
 }
 
-fn cd_bodies(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>) -> cd_build {
-  var variants: bytes<pg_output_bytes_max> = []
-  var fields: bytes<pg_output_bytes_max> = []
-  var types: bytes<pg_output_bytes_max> = []
-  push variants cd_row(0, pg_absent, 0, 3)
-  loop field below ck_builtin_sums {
-    push fields cd_pair(field, 1)
-    push types cd_text_type()
-  }
-  var sum_id = ck_builtin_sums
+fn cd_bodies_from(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, seed_variants: bytes<pg_output_bytes_max>, seed_fields: bytes<pg_output_bytes_max>, seed_types: bytes<pg_output_bytes_max>) -> cd_build {
+  var variants = seed_variants
+  var fields = seed_fields
+  var types = seed_types
   let count = len(items) / pg_word_bytes
   loop item below pg_tokens_max while item < count {
     let at = ck_word(items, item * pg_word_bytes)
     if ck_first(events, at) == 12 {
-      let checked_sum = ex_expect(sum_id < len(sums) / ck_sum_bytes, sum_id)
+      let mapped = ck_find_sum(tokens, offsets, sums, ck_first(events, at + pg_event_bytes))
+      let checked_sum = ex_expect(mapped < len(sums) / ck_sum_bytes, mapped)
       match cd_definition(tokens, offsets, events, constants, sums, at, checked_sum, len(fields) / cd_field_bytes, len(types) / ck_type_node_bytes) {
         cd_build_failed(message) => { return cd_build_failed(message) }
         cd_build_passed(encoded_variants, encoded_fields, encoded_types) => {
@@ -289,11 +311,21 @@ fn cd_bodies(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_
           push types part_types
         }
       }
-      sum_id = sum_id + 1
     }
   }
-  let checked_complete = ex_expect(sum_id == len(sums) / ck_sum_bytes, sum_id)
   return cd_build_passed(hex_of(variants), hex_of(fields), hex_of(types))
+}
+
+fn cd_bodies(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>) -> cd_build {
+  var variants: bytes<pg_output_bytes_max> = []
+  var fields: bytes<pg_output_bytes_max> = []
+  var types: bytes<pg_output_bytes_max> = []
+  push variants cd_row(0, pg_absent, 0, 3)
+  loop field below ck_builtin_sums {
+    push fields cd_pair(field, 1)
+    push types cd_text_type()
+  }
+  return cd_bodies_from(tokens, offsets, events, items, constants, sums, variants, fields, types)
 }
 
 fn cd_graph(sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, fields: bytes<pg_output_bytes_max>, types: bytes<pg_output_bytes_max>) -> cd_build {
