@@ -88,7 +88,7 @@ fn cm_acyclic(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes
   return ""
 }
 
-fn cm_projection(events: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, fields: bytes<pg_output_bytes_max>, types: bytes<pg_output_bytes_max>, model: bytes<pg_output_bytes_max>, settings: bytes<pg_output_bytes_max>, frontier: bytes<pg_output_bytes_max>) -> ck_result {
+fn cm_projection(events: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, fields: bytes<pg_output_bytes_max>, types: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, settings: bytes<pg_output_bytes_max>, frontier: bytes<pg_output_bytes_max>) -> ck_result {
   let checked_header = ex_expect(cm_header_bytes == 11 * pg_word_bytes, cm_header_bytes)
   let constant_count = ex_expect(len(constants) % ck_constant_bytes == 0, len(constants) / ck_constant_bytes)
   let sum_count = ex_expect(len(sums) % ck_sum_bytes == 0, len(sums) / ck_sum_bytes)
@@ -96,7 +96,7 @@ fn cm_projection(events: bytes<pg_output_bytes_max>, constants: bytes<pg_output_
   let field_count = ex_expect(len(fields) % cd_field_bytes == 0, len(fields) / cd_field_bytes)
   let type_count = ex_expect(len(types) % ck_type_node_bytes == 0, len(types) / ck_type_node_bytes)
   let frontier_count = ex_expect(len(frontier) % cd_field_bytes == 0, len(frontier) / cd_field_bytes)
-  let size = checked_header + len(constants) + len(sums) + len(variants) + len(fields) + len(types) + len(model) + len(settings) + len(frontier)
+  let size = checked_header + len(constants) + len(sums) + len(variants) + len(fields) + len(types) + len(model_data) + len(settings) + len(frontier)
   if size > pg_output_bytes_max { return ck_failed("bound check_projection_bytes_max") }
   var out: bytes<pg_output_bytes_max> = []
   push out 'D' push out 'C' push out 'L' push out '2'
@@ -104,10 +104,10 @@ fn cm_projection(events: bytes<pg_output_bytes_max>, constants: bytes<pg_output_
   push out ex_out_word(ck_first(events, pg_event_bytes))
   push out ex_out_word(constant_count) push out ex_out_word(sum_count)
   push out ex_out_word(variant_count) push out ex_out_word(field_count) push out ex_out_word(type_count)
-  push out ex_out_word(len(model)) push out ex_out_word(len(settings)) push out ex_out_word(frontier_count)
+  push out ex_out_word(len(model_data)) push out ex_out_word(len(settings)) push out ex_out_word(frontier_count)
   let header = ex_expect(len(out) == checked_header, checked_header)
   push out constants push out sums push out variants push out fields push out types
-  push out model push out settings push out frontier
+  push out model_data push out settings push out frontier
   let complete = ex_expect(len(out) == size, size)
   return ck_passed(hex_of(slice(out, 0, complete)))
 }

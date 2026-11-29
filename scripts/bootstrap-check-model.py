@@ -352,7 +352,7 @@ def source_mutations():
     return foundation + (
         {"name": "model-window-zero", "before": "if low == 0 and high == 0 {\n        return ck_failed", "after": "if low == pg_absent and high == 0 {\n        return ck_failed", "case": "model-invalid/window-zero"},
         {"name": "model-wire-provider", "before": 'if word == "anthropic" { kind = "1" }', "after": 'if word == "anthropic" { kind = "2" }', "case": "model/wire-anthropic"},
-        {"name": "model-notice-shape", "before": "return cm_model_set(model, 13, 5)", "after": "return cm_model_set(model, 13, 4)", "case": "prefix/notice"},
+        {"name": "model-notice-shape", "before": "return cm_model_set(model_data, 13, 5)", "after": "return cm_model_set(model_data, 13, 4)", "case": "prefix/notice"},
         {"name": "model-blob-attached", "before": "var attached = 5", "after": "var attached = 4", "case": "prefix/blob"},
         {"name": "reply-carrier-field", "before": "out = cm_model_set(out, 6, field)", "after": "out = cm_model_set(out, 6, 0)", "case": "model/custom"},
         {"name": "settings-text-unwired", "before": "if wired and kind == ct_ir_text { accepted = true }", "after": "if kind == ct_ir_text { accepted = true }", "case": "model-invalid/settings-text-unwired"},

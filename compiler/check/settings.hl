@@ -42,8 +42,8 @@ fn cs_holds_blob(variants: bytes<pg_output_bytes_max>, fields: bytes<pg_output_b
   return false
 }
 
-fn cs_resolve(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, arena: bytes<pg_output_bytes_max>, model: bytes<pg_output_bytes_max>) -> ck_result {
-  let declared = ck_word(model, 4 * pg_word_bytes)
+fn cs_resolve(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, arena: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>) -> ck_result {
+  let declared = ck_word(model_data, 4 * pg_word_bytes)
   if declared != pg_absent {
     if ct_node_kind(arena, 0) == ct_ast_named {
       let leaf = ct_arena_header_bytes
@@ -59,7 +59,7 @@ fn cs_resolve(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes
   return ck_resolve(tokens, offsets, constants, sums, arena)
 }
 
-fn cs_params(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, fields: bytes<pg_output_bytes_max>, types: bytes<pg_output_bytes_max>, model: bytes<pg_output_bytes_max>, vector: u64) -> ck_result {
+fn cs_params(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, fields: bytes<pg_output_bytes_max>, types: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, vector: u64) -> ck_result {
   var cursor = ex_expect(ck_tag(events, vector) == 5, vector + pg_event_bytes)
   var seen: bytes<pg_output_bytes_max> = []
   var out: bytes<pg_output_bytes_max> = []
@@ -75,7 +75,7 @@ fn cs_params(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_
     let typed = cm_field(events, cursor, 1)
     let size = ex_expect(ck_tag(events, typed) == 9, ck_first(events, typed))
     let arena: bytes<pg_output_bytes_max> = slice(events, typed + pg_event_bytes, typed + pg_event_bytes + size)
-    match cs_resolve(tokens, offsets, constants, sums, arena, model) {
+    match cs_resolve(tokens, offsets, constants, sums, arena, model_data) {
       ck_failed(message) => { return ck_failed(message) }
       ck_passed(encoded_type) => {
         let value: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_type)
@@ -206,11 +206,11 @@ fn cs_default_value(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens
   return ck_failed(ck_error(tokens, offsets, literal_token, "the default of parameter '" ++ name ++ "' must be a literal of " ++ type_name ++ " or, for u64, a named constant"))
 }
 
-fn cs_setting(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, model: bytes<pg_output_bytes_max>, typed: bytes<pg_output_bytes_max>, param: u64, default: u64) -> ck_result {
+fn cs_setting(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, typed: bytes<pg_output_bytes_max>, param: u64, default: u64) -> ck_result {
   let token = ck_first(events, cm_field(events, param, 0))
   let name = ck_name(tokens, offsets, token)
-  let model_name = ck_name(tokens, offsets, ck_word(model, 0))
-  let wired = ck_word(model, 7 * pg_word_bytes) != 0
+  let model_name = ck_name(tokens, offsets, ck_word(model_data, 0))
+  let wired = ck_word(model_data, 7 * pg_word_bytes) != 0
   var accepted = cs_text_enum(sums, typed)
   if len(typed) == ck_type_node_bytes {
     let kind = ck_word(typed, 0)
@@ -230,7 +230,7 @@ fn cs_setting(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes
   return cs_default_value(tokens, offsets, events, constants, sums, variants, typed, token, default + pg_event_bytes)
 }
 
-fn cs_settings_values(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, model: bytes<pg_output_bytes_max>, params: bytes<pg_output_bytes_max>, vector: u64, defaults: u64) -> ck_result {
+fn cs_settings_values(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, params: bytes<pg_output_bytes_max>, vector: u64, defaults: u64) -> ck_result {
   var param = vector + pg_event_bytes
   var default = defaults + pg_event_bytes
   let checked_defaults = ex_expect(ck_tag(events, defaults) == 5, defaults)
@@ -242,7 +242,7 @@ fn cs_settings_values(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_toke
     let size = ck_word(params, at + pg_word_bytes)
     let start = at + cs_parameter_header_bytes
     let typed: bytes<pg_output_bytes_max> = slice(params, start, start + size)
-    match cs_setting(tokens, offsets, events, constants, sums, variants, model, typed, param, default) {
+    match cs_setting(tokens, offsets, events, constants, sums, variants, model_data, typed, param, default) {
       ck_failed(message) => { return ck_failed(message) }
       ck_passed(encoded_literal) => {
         let literal: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_literal)
@@ -278,8 +278,8 @@ fn cs_wire_name(index: u64) -> text {
   return "preamble"
 }
 
-fn cs_wire_settings(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, sums: bytes<pg_output_bytes_max>, model: bytes<pg_output_bytes_max>, settings: bytes<pg_output_bytes_max>, word: u64) -> text {
-  let model_name = ck_name(tokens, offsets, ck_word(model, 0))
+fn cs_wire_settings(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, sums: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, settings: bytes<pg_output_bytes_max>, word: u64) -> text {
+  let model_name = ck_name(tokens, offsets, ck_word(model_data, 0))
   let count = ex_expect(ck_word(settings, 0) <= pg_tokens_max, ck_word(settings, 0))
   loop required below cs_wire_names_count {
     let name = cs_wire_name(required)
@@ -334,8 +334,8 @@ fn cs_wire_variant(fields: bytes<pg_output_bytes_max>, types: bytes<pg_output_by
   return true
 }
 
-fn cs_wire_reply(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, fields: bytes<pg_output_bytes_max>, types: bytes<pg_output_bytes_max>, model: bytes<pg_output_bytes_max>, word: u64) -> text {
-  let wire = ck_word(model, 7 * pg_word_bytes)
+fn cs_wire_reply(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, fields: bytes<pg_output_bytes_max>, types: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, word: u64) -> text {
+  let wire = ck_word(model_data, 7 * pg_word_bytes)
   let checked_wire = ex_expect(wire == 1 or wire == 2, wire)
   var count = 0
   var first_name = ""
@@ -363,31 +363,31 @@ fn cs_wire_reply(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_by
   var wire_name = "anthropic"
   var shape = "answer(text, text) | calls(list<call, N>, text, text)"
   if checked_wire == 2 { wire_name = "openai" shape = "message(text, text, bool) | calls(list<call, N>, text, text)" }
-  let model_name = ck_name(tokens, offsets, ck_word(model, 0))
+  let model_name = ck_name(tokens, offsets, ck_word(model_data, 0))
   let reply_name = ck_sum_name(tokens, offsets, sums, ct_sum_reply)
   return ck_error(tokens, offsets, word, "wire " ++ wire_name ++ " model '" ++ model_name ++ "' replies " ++ reply_name ++ ": its reply type is " ++ shape ++ ", the words and the provider's content")
 }
 
-fn cs_settings(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, fields: bytes<pg_output_bytes_max>, types: bytes<pg_output_bytes_max>, model: bytes<pg_output_bytes_max>) -> ck_result {
+fn cs_settings(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, fields: bytes<pg_output_bytes_max>, types: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>) -> ck_result {
   let limits = cs_limits()
   let at = cm_model_item(events, items)
   if at == pg_absent { return ck_passed(hex_of(ex_out_word(0))) }
-  let checked_model = ex_expect(len(model) >= cm_model_fixed_bytes, len(model))
+  let checked_model = ex_expect(len(model_data) >= cm_model_fixed_bytes, len(model_data))
   let vector = cm_field(events, at, 4)
   let defaults = cm_field(events, at, 5)
-  match cs_params(tokens, offsets, events, constants, sums, variants, fields, types, model, vector) {
+  match cs_params(tokens, offsets, events, constants, sums, variants, fields, types, model_data, vector) {
     ck_failed(message) => { return ck_failed(message) }
     ck_passed(encoded_params) => {
       let params: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_params)
-      match cs_settings_values(tokens, offsets, events, constants, sums, variants, model, params, vector, defaults) {
+      match cs_settings_values(tokens, offsets, events, constants, sums, variants, model_data, params, vector, defaults) {
         ck_failed(value_error) => { return ck_failed(value_error) }
         ck_passed(encoded_settings) => {
-          if ck_word(model, 7 * pg_word_bytes) != 0 {
+          if ck_word(model_data, 7 * pg_word_bytes) != 0 {
             let word = cm_option_token(events, cm_field(events, at, 8))
             let settings: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_settings)
-            let setting_error = cs_wire_settings(tokens, offsets, sums, model, settings, word)
+            let setting_error = cs_wire_settings(tokens, offsets, sums, model_data, settings, word)
             if setting_error != "" { return ck_failed(setting_error) }
-            let reply_error = cs_wire_reply(tokens, offsets, sums, variants, fields, types, model, word)
+            let reply_error = cs_wire_reply(tokens, offsets, sums, variants, fields, types, model_data, word)
             if reply_error != "" { return ck_failed(reply_error) }
           }
           return ck_passed(encoded_settings)
