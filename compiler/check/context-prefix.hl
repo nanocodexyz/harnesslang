@@ -1,0 +1,50 @@
+fn cx_project(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, fields: bytes<pg_output_bytes_max>, types: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, tools: bytes<pg_output_bytes_max>, forks: bytes<pg_output_bytes_max>, seen: bytes<pg_output_bytes_max>, codes: bytes<pg_output_bytes_max>, listings: bytes<pg_output_bytes_max>, finds: bytes<pg_output_bytes_max>, base: bytes<pg_output_bytes_max>) -> ck_result {
+  let spawn_free = ex_expect(not gl_has_spawn(events, items), len(items))
+  match gl_projection(base, forks, codes, listings, finds) {
+    ck_failed(message) => { return ck_failed(message) }
+    ck_passed(encoded_base) => {
+      let prior: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_base)
+      match cx_listing_seen(seen, listings) {
+        ck_failed(message) => { return ck_failed(message) }
+        ck_passed(encoded_seen) => {
+          let listed_seen: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_seen)
+          match cx_wallet(tokens, offsets, events, items, constants, model_data, tools, forks, listed_seen) {
+            gl_pair_failed(message) => { return ck_failed(message) }
+            gl_pair_passed(encoded_wallet_seen, encoded_wallet) => {
+              let wallet_seen: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_wallet_seen)
+              let wallet_data: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_wallet)
+              match cx_state(tokens, offsets, events, items, constants, sums, model_data, tools, wallet_data, wallet_seen) {
+                gl_pair_failed(message) => { return ck_failed(message) }
+                gl_pair_passed(encoded_state_seen, encoded_state) => {
+                  let state_seen: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_state_seen)
+                  let state_data: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_state)
+                  match cx_events(tokens, offsets, events, items, constants, sums, variants, model_data, state_seen) {
+                    ck_failed(message) => { return ck_failed(message) }
+                    ck_passed(encoded_events) => {
+                      let event_data: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_events)
+                      match cx_interrupts(tokens, offsets, events, items, tools, forks, codes, wallet_data, event_data) {
+                        ck_failed(message) => { return ck_failed(message) }
+                        ck_passed(encoded_interrupts) => {
+                          let interrupt_data: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_interrupts)
+                          match cx_frontier(events, items) {
+                            ck_failed(message) => { return ck_failed(message) }
+                            ck_passed(encoded_frontier) => {
+                              let frontier: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_frontier)
+                              let spent = cx_state_spent(state_data)
+                              let completed_wallet = cx_wallet_spent(wallet_data, spent)
+                              return cx_projection(prior, completed_wallet, state_data, event_data, interrupt_data, frontier)
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

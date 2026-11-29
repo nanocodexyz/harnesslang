@@ -1,0 +1,143 @@
+const cxw_wallet_words: u64 = 6
+const cxw_wallet_bytes: u64 = 24
+const cxw_bound_count: u64 = 3
+
+fn cxw_position(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, token: u64) -> text {
+  let position = pg_at(tokens, offsets, token)
+  return ex_decimal(ex_word(tokens, position + 1)) ++ ":" ++ ex_decimal(ex_word(tokens, position + 1 + pg_word_bytes))
+}
+
+fn cxw_declared(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>) -> ck_result {
+  let count = ex_expect(len(items) % pg_word_bytes == 0, len(items) / pg_word_bytes)
+  let bounded = ex_expect(count <= pg_tokens_max, count)
+  var declared = pg_absent
+  loop item below pg_tokens_max while item < bounded {
+    let at = ck_word(items, item * pg_word_bytes)
+    if ck_first(events, at) == 15 {
+      let owner = ck_first(events, cm_field(events, at, 0))
+      if declared != pg_absent {
+        let previous = ck_first(events, cm_field(events, declared, 0))
+        return ck_failed(ck_error(tokens, offsets, owner, "a harness has one wallet; '" ++ ck_name(tokens, offsets, previous) ++ "' is already declared at " ++ cxw_position(tokens, offsets, previous)))
+      }
+      declared = at
+    }
+  }
+  return ck_passed(hex_of(ex_out_word(declared)))
+}
+
+fn cxw_paid_names(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, declared: u64) -> text {
+  let count = ex_expect(len(items) % pg_word_bytes == 0, len(items) / pg_word_bytes)
+  let bounded = ex_expect(count <= pg_tokens_max, count)
+  loop item below pg_tokens_max while item < bounded {
+    let at = ck_word(items, item * pg_word_bytes)
+    let kind = ck_first(events, at)
+    if kind == 13 or kind == 16 {
+      var index = 10
+      if kind == 16 { index = 5 }
+      let paid = cm_option_token(events, cm_field(events, at, index))
+      if paid != pg_absent {
+        var matches_wallet = false
+        if declared != pg_absent {
+          let owner = ck_first(events, cm_field(events, declared, 0))
+          matches_wallet = ck_name(tokens, offsets, owner) == ck_name(tokens, offsets, paid)
+        }
+        if not matches_wallet {
+          let owner = ck_first(events, cm_field(events, at, 0))
+          return ck_error(tokens, offsets, paid, "'" ++ ck_name(tokens, offsets, owner) ++ "' is paid by '" ++ ck_name(tokens, offsets, paid) ++ "', which is not a declared wallet")
+        }
+      }
+    }
+  }
+  return ""
+}
+
+fn cxw_absent() -> bytes<pg_output_bytes_max> {
+  let size = ex_expect(cxw_wallet_bytes == cxw_wallet_words * pg_word_bytes, cxw_wallet_bytes)
+  let bounded = ex_expect(size <= pg_output_bytes_max, size)
+  var out: bytes<pg_output_bytes_max> = []
+  loop field below cxw_wallet_words { push out ex_out_word(pg_absent) }
+  let complete = ex_expect(len(out) == bounded, len(out))
+  return slice(out, 0, complete)
+}
+
+fn cxw_bounds(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, at: u64) -> ck_result {
+  var out: bytes<pg_output_bytes_max> = []
+  loop bound below cxw_bound_count {
+    let token = ck_first(events, cm_field(events, at, bound + 1))
+    var what = "a wallet's spend cap"
+    if bound == 1 { what = "a wallet's charge cap" }
+    if bound == 2 { what = "a paid call's payments" }
+    match cm_bound(tokens, offsets, constants, token, what) {
+      ck_failed(message) => { return ck_failed(message) }
+      ck_passed(encoded_bound) => {
+        let resolved: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_bound)
+        let size = ex_expect(len(resolved) == 3 * pg_word_bytes, len(resolved))
+        if size > pg_output_bytes_max - len(out) { return ck_failed("bound check_wallet_bytes_max") }
+        push out resolved
+      }
+    }
+  }
+  return ck_passed(hex_of(out))
+}
+
+fn cxw_record(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, tools: bytes<pg_output_bytes_max>, forks: bytes<pg_output_bytes_max>, at: u64, bounds: bytes<pg_output_bytes_max>) -> ck_result {
+  let size = ex_expect(len(bounds) == cxw_bound_count * 3 * pg_word_bytes, len(bounds))
+  let owner = ck_first(events, cm_field(events, at, 0))
+  let spend = ck_word(bounds, 0)
+  let charge = ck_word(bounds, 3 * pg_word_bytes)
+  let payments = ck_word(bounds, 6 * pg_word_bytes)
+  let spend_value = glc_bound_value(tokens, offsets, constants, spend)
+  let charge_value = glc_bound_value(tokens, offsets, constants, charge)
+  let charge_at = ck_first(events, cm_field(events, at, 2))
+  let name = ck_name(tokens, offsets, owner)
+  if charge_value == 0 {
+    return ck_failed(ck_error(tokens, offsets, charge_at, "wallet '" ++ name ++ "' charges at most 0, so it never pays"))
+  }
+  if charge_value > spend_value {
+    return ck_failed(ck_error(tokens, offsets, charge_at, "wallet '" ++ name ++ "' charges at most " ++ ck_name(tokens, offsets, charge) ++ " (" ++ ex_decimal(charge_value) ++ ") a payment, over its spend cap " ++ ck_name(tokens, offsets, spend) ++ " (" ++ ex_decimal(spend_value) ++ ")"))
+  }
+  let checked_size = ex_expect(cxw_wallet_bytes == cxw_wallet_words * pg_word_bytes, cxw_wallet_bytes)
+  let room = ex_expect(checked_size <= pg_output_bytes_max, checked_size)
+  var out: bytes<pg_output_bytes_max> = []
+  push out cd_pair(owner, spend)
+  push out cd_pair(charge, payments)
+  push out cd_pair(gl_tool_count(tools, forks), pg_absent)
+  let complete = ex_expect(len(out) == room, len(out))
+  return ck_passed(hex_of(slice(out, 0, complete)))
+}
+
+fn cxw_checked(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, tools: bytes<pg_output_bytes_max>, forks: bytes<pg_output_bytes_max>, seen: bytes<pg_output_bytes_max>, at: u64) -> gl_pair {
+  let owner = ck_first(events, cm_field(events, at, 0))
+  let claim_error = gl_claim(tokens, offsets, constants, model_data, seen, owner, "wallet")
+  if claim_error != "" { return gl_pair_failed(claim_error) }
+  match cxw_bounds(tokens, offsets, events, constants, at) {
+    ck_failed(message) => { return gl_pair_failed(message) }
+    ck_passed(encoded_bounds) => {
+      let bounds: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_bounds)
+      match cxw_record(tokens, offsets, events, constants, tools, forks, at, bounds) {
+        ck_failed(message) => { return gl_pair_failed(message) }
+        ck_passed(encoded_wallet) => {
+          var claimed = seen
+          if pg_word_bytes > pg_output_bytes_max - len(claimed) { return gl_pair_failed("bound check_wallet_seen_bytes_max") }
+          push claimed ex_out_word(owner)
+          return gl_pair_passed(hex_of(claimed), encoded_wallet)
+        }
+      }
+    }
+  }
+}
+
+fn cx_wallet(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, tools: bytes<pg_output_bytes_max>, forks: bytes<pg_output_bytes_max>, seen: bytes<pg_output_bytes_max>) -> gl_pair {
+  match cxw_declared(tokens, offsets, events, items) {
+    ck_failed(message) => { return gl_pair_failed(message) }
+    ck_passed(encoded_declared) => {
+      let declared_data: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_declared)
+      let size = ex_expect(len(declared_data) == pg_word_bytes, len(declared_data))
+      let declared = ck_word(declared_data, 0)
+      let paid_error = cxw_paid_names(tokens, offsets, events, items, declared)
+      if paid_error != "" { return gl_pair_failed(paid_error) }
+      if declared == pg_absent { return gl_pair_passed(hex_of(seen), hex_of(cxw_absent())) }
+      return cxw_checked(tokens, offsets, events, constants, model_data, tools, forks, seen, declared)
+    }
+  }
+}

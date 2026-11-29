@@ -1,0 +1,136 @@
+fn cxi_names(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, event_data: bytes<pg_output_bytes_max>, at: u64, code_effect: bool) -> ck_result {
+  let owner = ck_first(events, cm_field(events, at, 0))
+  var field_index = 7
+  if code_effect { field_index = 3 }
+  let vector = cm_field(events, at, field_index)
+  var cursor = ex_expect(ck_tag(events, vector) == 5, ck_next(events, vector))
+  var cancel_flag = 0
+  var steer_flag = 0
+  loop interrupt below pg_tokens_max while ck_tag(events, cursor) != 6 {
+    let token = ex_expect(ck_tag(events, cursor) == 3, ck_first(events, cursor))
+    let name = ck_name(tokens, offsets, token)
+    if code_effect {
+      if name != "cancel" {
+        return ck_failed(ck_error(tokens, offsets, token, "code '" ++ ck_name(tokens, offsets, owner) ++ "' is interruptible by 'cancel' only: a cancel stops its cell, which nothing else does"))
+      }
+    } else {
+      if name != "cancel" and name != "steer" {
+        return ck_failed(ck_error(tokens, offsets, token, "'" ++ name ++ "' cannot interrupt an effect: write 'interruptible by cancel', 'steer' or both"))
+      }
+    }
+    var declared = ck_word(event_data, 0) != 0
+    var previous = cancel_flag
+    if name == "steer" {
+      declared = ck_word(event_data, pg_word_bytes) != pg_absent
+      previous = steer_flag
+    }
+    if not declared {
+      return ck_failed(ck_error(tokens, offsets, token, "'interruptible by " ++ name ++ "' needs 'on " ++ name ++ "' on the harness"))
+    }
+    if previous != 0 {
+      return ck_failed(ck_error(tokens, offsets, token, "'" ++ name ++ "' interrupts the effect twice"))
+    }
+    if name == "cancel" { cancel_flag = 1 }
+    else { steer_flag = 1 }
+    cursor = cm_skip(events, cursor)
+  }
+  if ck_tag(events, cursor) != 6 { return ck_failed("bound check_interrupt_names_max") }
+  return ck_passed(hex_of(cd_pair(cancel_flag, steer_flag)))
+}
+
+fn cxi_code_id(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, codes: bytes<pg_output_bytes_max>, token: u64) -> u64 {
+  let count = ex_expect(ck_word(codes, 0) <= pg_tokens_max, ck_word(codes, 0))
+  let name = ck_name(tokens, offsets, token)
+  var cursor = pg_word_bytes
+  loop code_id below pg_tokens_max while code_id < count {
+    let size = ck_word(codes, cursor)
+    let start = ex_expect(cursor + pg_word_bytes <= len(codes), cursor + pg_word_bytes)
+    let positive = ex_expect(size >= pg_word_bytes, size)
+    let bounded_size = ex_expect(positive <= len(codes) - start, positive)
+    if ck_name(tokens, offsets, ck_word(codes, start)) == name { return code_id }
+    cursor = start + bounded_size
+  }
+  let missing = ex_expect(false, token)
+  return missing
+}
+
+fn cxi_initial(tools: bytes<pg_output_bytes_max>, forks: bytes<pg_output_bytes_max>, codes: bytes<pg_output_bytes_max>, wallet_data: bytes<pg_output_bytes_max>) -> ck_result {
+  var tool_count = gl_tool_count(tools, forks)
+  let checked_wallet = ex_expect(len(wallet_data) == 6 * pg_word_bytes, len(wallet_data))
+  if ck_word(wallet_data, 0) != pg_absent {
+    let wallet_id = ex_expect(ck_word(wallet_data, 4 * pg_word_bytes) == tool_count, tool_count)
+    tool_count = wallet_id + 1
+  }
+  let bounded_tools = ex_expect(tool_count <= pg_tokens_max, tool_count)
+  let code_count = ex_expect(ck_word(codes, 0) <= pg_tokens_max, ck_word(codes, 0))
+  var out: bytes<pg_output_bytes_max> = []
+  if 3 * pg_word_bytes > pg_output_bytes_max { return ck_failed("bound check_interrupts_bytes_max") }
+  push out ex_out_word(0) push out ex_out_word(0) push out ex_out_word(bounded_tools)
+  loop tool_id below pg_tokens_max while tool_id < bounded_tools {
+    if cd_field_bytes > pg_output_bytes_max - len(out) { return ck_failed("bound check_interrupts_bytes_max") }
+    push out cd_pair(0, 0)
+  }
+  if pg_word_bytes > pg_output_bytes_max - len(out) { return ck_failed("bound check_interrupts_bytes_max") }
+  push out ex_out_word(code_count)
+  loop code_id below pg_tokens_max while code_id < code_count {
+    if cd_field_bytes > pg_output_bytes_max - len(out) { return ck_failed("bound check_interrupts_bytes_max") }
+    push out cd_pair(0, 0)
+  }
+  return ck_passed(hex_of(out))
+}
+
+fn cxi_assign(section: bytes<pg_output_bytes_max>, pair: bytes<pg_output_bytes_max>, slot: u64) -> bytes<pg_output_bytes_max> {
+  let start = ex_expect(slot <= len(section), slot)
+  let bounded = ex_expect(cd_field_bytes <= len(section) - start, start)
+  let checked_pair = ex_expect(len(pair) == cd_field_bytes, len(pair))
+  var out: bytes<pg_output_bytes_max> = section
+  loop byte below cd_field_bytes { set out[bounded + byte] = pair[byte] }
+  return out
+}
+
+fn cxi_effects(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, tools: bytes<pg_output_bytes_max>, forks: bytes<pg_output_bytes_max>, codes: bytes<pg_output_bytes_max>, event_data: bytes<pg_output_bytes_max>, section: bytes<pg_output_bytes_max>) -> ck_result {
+  let count = ex_expect(len(items) % pg_word_bytes == 0, len(items) / pg_word_bytes)
+  let bounded = ex_expect(count <= pg_tokens_max, count)
+  let tools_count = ck_word(section, 2 * pg_word_bytes)
+  let codes_start = 4 * pg_word_bytes + tools_count * cd_field_bytes
+  let codes_count = ck_word(section, codes_start - pg_word_bytes)
+  var out: bytes<pg_output_bytes_max> = section
+  loop item below pg_tokens_max while item < bounded {
+    let at = ck_word(items, item * pg_word_bytes)
+    let kind = ck_first(events, at)
+    if kind == 13 or kind == 17 or kind == 14 {
+      match cxi_names(tokens, offsets, events, event_data, at, kind == 14) {
+        ck_failed(message) => { return ck_failed(message) }
+        ck_passed(encoded_pair) => {
+          let pair: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_pair)
+          var slot = 0
+          if kind == 13 {
+            let owner = ck_first(events, cm_field(events, at, 0))
+            let tool_id = gl_tool_id(tokens, offsets, tools, forks, owner)
+            let checked_id = ex_expect(tool_id < tools_count, tool_id)
+            slot = 3 * pg_word_bytes + checked_id * cd_field_bytes
+          }
+          if kind == 14 {
+            let owner = ck_first(events, cm_field(events, at, 0))
+            let code_id = cxi_code_id(tokens, offsets, codes, owner)
+            let checked_id = ex_expect(code_id < codes_count, code_id)
+            slot = codes_start + checked_id * cd_field_bytes
+          }
+          out = cxi_assign(out, pair, slot)
+        }
+      }
+    }
+  }
+  return ck_passed(hex_of(out))
+}
+
+fn cx_interrupts(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, tools: bytes<pg_output_bytes_max>, forks: bytes<pg_output_bytes_max>, codes: bytes<pg_output_bytes_max>, wallet_data: bytes<pg_output_bytes_max>, event_data: bytes<pg_output_bytes_max>) -> ck_result {
+  let checked_events = ex_expect(len(event_data) == 4 * pg_word_bytes, len(event_data))
+  match cxi_initial(tools, forks, codes, wallet_data) {
+    ck_failed(message) => { return ck_failed(message) }
+    ck_passed(encoded_section) => {
+      let section: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_section)
+      return cxi_effects(tokens, offsets, events, items, tools, forks, codes, event_data, section)
+    }
+  }
+}

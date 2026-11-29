@@ -1,0 +1,100 @@
+const cx_header_bytes: u64 = 28
+const cx_wallet_bytes: u64 = 24
+const cx_event_bytes: u64 = 16
+
+fn cx_duplicate_word(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, token: u64, previous: u64, name: text) -> text {
+  let position = pg_at(tokens, offsets, previous)
+  let line = ex_decimal(ex_word(tokens, position + 1))
+  let column = ex_decimal(ex_word(tokens, position + 1 + pg_word_bytes))
+  return ck_error(tokens, offsets, token, "'" ++ name ++ "' is already declared at " ++ line ++ ":" ++ column)
+}
+
+fn cx_claim_word(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, constants: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, seen: bytes<pg_output_bytes_max>, token: u64, name: text, what: text) -> text {
+  if cd_starts(name, "_") and not cd_starts(name, "_climb_") { return ck_error(tokens, offsets, token, what ++ " '" ++ name ++ "': names starting with '_' are reserved") }
+  if cd_builtin_value(name) { return ck_error(tokens, offsets, token, what ++ " '" ++ name ++ "' has the name of a builtin") }
+  let constant_count = ex_expect(len(constants) % ck_constant_bytes == 0, len(constants) / ck_constant_bytes)
+  let checked_constants = ex_expect(constant_count <= pg_tokens_max, constant_count)
+  loop prior_constant below pg_tokens_max while prior_constant < checked_constants {
+    let previous_constant = ck_word(constants, prior_constant * ck_constant_bytes)
+    if ck_name(tokens, offsets, previous_constant) == name { return cx_duplicate_word(tokens, offsets, token, previous_constant, name) }
+  }
+  if len(model_data) != 0 {
+    let checked_model = ex_expect(len(model_data) >= cm_model_fixed_bytes, len(model_data))
+    let owner = ck_word(model_data, 0)
+    if ck_name(tokens, offsets, owner) == name { return cx_duplicate_word(tokens, offsets, token, owner, name) }
+  }
+  let count = ex_expect(len(seen) % pg_word_bytes == 0, len(seen) / pg_word_bytes)
+  let checked_seen = ex_expect(count <= pg_tokens_max, count)
+  loop prior below pg_tokens_max while prior < checked_seen {
+    let previous = ck_word(seen, prior * pg_word_bytes)
+    if ck_name(tokens, offsets, previous) == name { return cx_duplicate_word(tokens, offsets, token, previous, name) }
+  }
+  return ""
+}
+
+fn cx_listing_seen(seen: bytes<pg_output_bytes_max>, listings: bytes<pg_output_bytes_max>) -> ck_result {
+  let count = ex_expect(ck_word(listings, 0) <= pg_tokens_max, ck_word(listings, 0))
+  var out = seen
+  var cursor = pg_word_bytes
+  loop ordinal below pg_tokens_max while ordinal < count {
+    let size = ck_word(listings, cursor)
+    let start = ex_expect(cursor + pg_word_bytes <= len(listings), cursor + pg_word_bytes)
+    let checked_size = ex_expect(size >= gl_listing_header_bytes, size)
+    let bounded_size = ex_expect(checked_size <= len(listings) - start, checked_size)
+    if pg_word_bytes > pg_output_bytes_max - len(out) { return ck_failed("bound check_context_seen_bytes_max") }
+    push out ex_out_word(ck_word(listings, start))
+    cursor = start + bounded_size
+  }
+  let complete = ex_expect(cursor == len(listings), cursor)
+  return ck_passed(hex_of(out))
+}
+
+fn cx_frontier(events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>) -> ck_result {
+  if gl_has_spawn(events, items) { return cm_frontier(events, items) }
+  let count = ex_expect(len(items) % pg_word_bytes == 0, len(items) / pg_word_bytes)
+  let checked_items = ex_expect(count <= pg_tokens_max, count)
+  var out: bytes<pg_output_bytes_max> = []
+  loop ordinal below pg_tokens_max while ordinal < checked_items {
+    let at = ck_word(items, ordinal * pg_word_bytes)
+    let kind = ex_expect(ck_tag(events, at) == 1, ck_first(events, at))
+    if kind == 19 or kind == 20 or kind == 21 or kind == 23 {
+      if cd_field_bytes > pg_output_bytes_max - len(out) { return ck_failed("bound check_context_frontier_bytes_max") }
+      push out cd_pair(kind, ordinal)
+    }
+  }
+  return ck_passed(hex_of(out))
+}
+
+fn cx_wallet_spent(wallet_data: bytes<pg_output_bytes_max>, spent: u64) -> bytes<pg_output_bytes_max> {
+  let checked_size = ex_expect(len(wallet_data) == cx_wallet_bytes, len(wallet_data))
+  var out: bytes<pg_output_bytes_max> = slice(wallet_data, 0, checked_size - pg_word_bytes)
+  push out ex_out_word(spent)
+  return out
+}
+
+fn cx_projection(base: bytes<pg_output_bytes_max>, wallet_data: bytes<pg_output_bytes_max>, state_data: bytes<pg_output_bytes_max>, event_data: bytes<pg_output_bytes_max>, interrupt_data: bytes<pg_output_bytes_max>, frontier: bytes<pg_output_bytes_max>) -> ck_result {
+  let header = ex_expect(cx_header_bytes == 7 * pg_word_bytes, cx_header_bytes)
+  let wallet_size = ex_expect(len(wallet_data) == cx_wallet_bytes, len(wallet_data))
+  let event_size = ex_expect(len(event_data) == cx_event_bytes, len(event_data))
+  if len(interrupt_data) > pg_output_bytes_max - event_size { return ck_failed("bound check_context_projection_bytes_max") }
+  var out: bytes<pg_output_bytes_max> = []
+  if header > pg_output_bytes_max { return ck_failed("bound check_context_projection_bytes_max") }
+  push out 'D' push out 'C' push out 'L' push out '5'
+  push out ex_out_word(5)
+  push out ex_out_word(len(base)) push out ex_out_word(wallet_size) push out ex_out_word(len(state_data))
+  push out ex_out_word(event_size + len(interrupt_data)) push out ex_out_word(len(frontier))
+  let checked_header = ex_expect(len(out) == header, header)
+  if len(base) > pg_output_bytes_max - checked_header { return ck_failed("bound check_context_projection_bytes_max") }
+  push out base
+  if wallet_size > pg_output_bytes_max - len(out) { return ck_failed("bound check_context_projection_bytes_max") }
+  push out wallet_data
+  if len(state_data) > pg_output_bytes_max - len(out) { return ck_failed("bound check_context_projection_bytes_max") }
+  push out state_data
+  if event_size > pg_output_bytes_max - len(out) { return ck_failed("bound check_context_projection_bytes_max") }
+  push out event_data
+  if len(interrupt_data) > pg_output_bytes_max - len(out) { return ck_failed("bound check_context_projection_bytes_max") }
+  push out interrupt_data
+  if len(frontier) > pg_output_bytes_max - len(out) { return ck_failed("bound check_context_projection_bytes_max") }
+  push out frontier
+  return ck_passed(hex_of(out))
+}

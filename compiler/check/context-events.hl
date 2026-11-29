@@ -1,0 +1,134 @@
+fn cxe_one_text(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, at: u64, parameter_name: text) -> bool {
+  let vector = cm_field(events, at, 1)
+  let parameter = ex_expect(ck_tag(events, vector) == 5, ck_next(events, vector))
+  if ck_tag(events, parameter) == 6 { return false }
+  if ck_tag(events, cm_skip(events, parameter)) != 6 { return false }
+  let owner = ck_first(events, cm_field(events, parameter, 0))
+  if ck_name(tokens, offsets, owner) != parameter_name { return false }
+  let typed = cm_field(events, parameter, 1)
+  let arena = ex_expect(ck_tag(events, typed) == 9, typed + pg_event_bytes)
+  let count = ck_word(events, arena)
+  let root = ex_expect(ck_word(events, arena + pg_word_bytes) < count, ck_word(events, arena + pg_word_bytes))
+  let node = arena + ct_arena_header_bytes + root * ct_arena_node_bytes
+  if events[node] != ct_ast_named { return false }
+  let name_token = pg_index_of(offsets, ck_word(events, node + 1 + 3 * pg_word_bytes))
+  return ck_name(tokens, offsets, name_token) == "text"
+}
+
+fn cxe_cancelled_variant(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>) -> text {
+  let sum_count = ex_expect(len(sums) % ck_sum_bytes == 0, len(sums) / ck_sum_bytes)
+  let bounded_sums = ex_expect(sum_count <= cd_sums_max, sum_count)
+  let count = ex_expect(len(variants) % cd_variant_bytes == 0, len(variants) / cd_variant_bytes)
+  let bounded = ex_expect(count <= pg_tokens_max, count)
+  var first_token = pg_absent
+  loop variant below pg_tokens_max while variant < bounded {
+    let row = variant * cd_variant_bytes
+    let sum_id = ex_expect(ck_word(variants, row) < bounded_sums, ck_word(variants, row))
+    if ck_word(sums, sum_id * ck_sum_bytes + pg_word_bytes) == 0 {
+      let token = ck_word(variants, row + pg_word_bytes)
+      if token != pg_absent {
+        if ck_name(tokens, offsets, token) == "cancelled" {
+          if token < first_token { first_token = token }
+        }
+      }
+    }
+  }
+  if first_token != pg_absent {
+    return ck_error(tokens, offsets, first_token, "variant 'cancelled' hides the cancel event's read: rename it")
+  }
+  return ""
+}
+
+fn cxe_bare_event(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, seen: bytes<pg_output_bytes_max>, event_data: bytes<pg_output_bytes_max>, at: u64, resume_event: bool) -> ck_result {
+  let owner = ck_first(events, cm_field(events, at, 0))
+  let vector = cm_field(events, at, 1)
+  let first_parameter = ex_expect(ck_tag(events, vector) == 5, ck_next(events, vector))
+  let bound_token = cm_option_token(events, cm_field(events, at, 2))
+  var slot = 0
+  var event_name = "cancel"
+  var shape_error = "event 'cancel' carries nothing: write 'on cancel'"
+  if resume_event {
+    slot = 3 * pg_word_bytes
+    event_name = "resume"
+    shape_error = "event 'resume' carries the key of a suspend and a text answer: write 'on resume'"
+  }
+  if ck_tag(events, first_parameter) != 6 or bound_token != pg_absent {
+    return ck_failed(ck_error(tokens, offsets, owner, shape_error))
+  }
+  if ck_word(event_data, slot) != 0 {
+    return ck_failed(ck_error(tokens, offsets, owner, "event '" ++ event_name ++ "' is already declared"))
+  }
+  if not resume_event {
+    let claim_error = cx_claim_word(tokens, offsets, constants, model_data, seen, owner, "cancelled", "the cancel event's read")
+    if claim_error != "" { return ck_failed(claim_error) }
+  }
+  var out: bytes<pg_output_bytes_max> = event_data
+  let enabled = ex_out_word(1)
+  loop byte below pg_word_bytes { set out[slot + byte] = enabled[byte] }
+  return ck_passed(hex_of(out))
+}
+
+fn cxe_bound_event(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, event_data: bytes<pg_output_bytes_max>, at: u64, job_event: bool) -> ck_result {
+  let owner = ck_first(events, cm_field(events, at, 0))
+  var event_name = "steer"
+  var parameter_name = "message"
+  var what = "the steers one turn records"
+  var slot = pg_word_bytes
+  if job_event {
+    event_name = "job"
+    parameter_name = "notice"
+    what = "the job notices one turn records"
+    slot = 2 * pg_word_bytes
+  }
+  let bound_token = cm_option_token(events, cm_field(events, at, 2))
+  let one_text = cxe_one_text(tokens, offsets, events, at, parameter_name)
+  if bound_token == pg_absent or not one_text {
+    let shape = "on " ++ event_name ++ "(" ++ parameter_name ++ ": text) bound N"
+    return ck_failed(ck_error(tokens, offsets, owner, "event '" ++ event_name ++ "' carries one text: write '" ++ shape ++ "'"))
+  }
+  if ck_word(event_data, slot) != pg_absent {
+    return ck_failed(ck_error(tokens, offsets, owner, "event '" ++ event_name ++ "' is already declared"))
+  }
+  match cm_bound(tokens, offsets, constants, bound_token, what) {
+    ck_failed(message) => { return ck_failed(message) }
+    ck_passed(encoded_bound) => {
+      let checked_bound: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_bound)
+      var out: bytes<pg_output_bytes_max> = event_data
+      let reference = ex_out_word(ck_word(checked_bound, 0))
+      loop byte below pg_word_bytes { set out[slot + byte] = reference[byte] }
+      return ck_passed(hex_of(out))
+    }
+  }
+}
+
+fn cxe_event(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, seen: bytes<pg_output_bytes_max>, event_data: bytes<pg_output_bytes_max>, at: u64) -> ck_result {
+  let owner = ck_first(events, cm_field(events, at, 0))
+  let name = ck_name(tokens, offsets, owner)
+  if name == "cancel" { return cxe_bare_event(tokens, offsets, events, constants, model_data, seen, event_data, at, false) }
+  if name == "steer" { return cxe_bound_event(tokens, offsets, events, constants, event_data, at, false) }
+  if name == "job" { return cxe_bound_event(tokens, offsets, events, constants, event_data, at, true) }
+  if name == "resume" { return cxe_bare_event(tokens, offsets, events, constants, model_data, seen, event_data, at, true) }
+  return ck_failed(ck_error(tokens, offsets, owner, "unknown event '" ++ name ++ "': a harness takes 'cancel', 'steer', 'job' and 'resume'"))
+}
+
+fn cx_events(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, seen: bytes<pg_output_bytes_max>) -> ck_result {
+  let count = ex_expect(len(items) % pg_word_bytes == 0, len(items) / pg_word_bytes)
+  let bounded = ex_expect(count <= pg_tokens_max, count)
+  var event_data: bytes<pg_output_bytes_max> = []
+  if cd_variant_bytes > pg_output_bytes_max { return ck_failed("bound check_events_bytes_max") }
+  push event_data cd_row(0, pg_absent, pg_absent, 0)
+  loop item below pg_tokens_max while item < bounded {
+    let at = ck_word(items, item * pg_word_bytes)
+    if ck_first(events, at) == 22 {
+      match cxe_event(tokens, offsets, events, constants, model_data, seen, event_data, at) {
+        ck_failed(message) => { return ck_failed(message) }
+        ck_passed(encoded_events) => { event_data = bytes_of_hex(encoded_events) }
+      }
+    }
+  }
+  if ck_word(event_data, 0) != 0 {
+    let variant_error = cxe_cancelled_variant(tokens, offsets, sums, variants)
+    if variant_error != "" { return ck_failed(variant_error) }
+  }
+  return ck_passed(hex_of(event_data))
+}

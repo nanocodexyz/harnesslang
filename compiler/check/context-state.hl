@@ -1,0 +1,277 @@
+const cxs_context_fields_count: u64 = 8
+const cxs_paid_fields_count: u64 = 5
+
+fn cxs_append(section: bytes<pg_output_bytes_max>, name: text, typed: bytes<pg_output_bytes_max>) -> ck_result {
+  let count = ex_expect(ck_word(section, 0) <= pg_tokens_max, ck_word(section, 0))
+  if count == pg_tokens_max { return ck_failed("bound check_state_fields_max") }
+  let type_size = ex_expect(len(typed) > 0 and len(typed) % ck_type_node_bytes == 0, len(typed))
+  let raw: bytes<pg_output_bytes_max> = bytes_of(name)
+  var row: bytes<pg_output_bytes_max> = []
+  if pg_word_bytes > pg_output_bytes_max - len(row) { return ck_failed("bound check_state_row_bytes_max") }
+  push row ex_out_word(len(raw))
+  if len(raw) > pg_output_bytes_max - len(row) { return ck_failed("bound check_state_row_bytes_max") }
+  push row raw
+  if type_size > pg_output_bytes_max - len(row) { return ck_failed("bound check_state_row_bytes_max") }
+  push row typed
+  var out: bytes<pg_output_bytes_max> = []
+  if pg_word_bytes > pg_output_bytes_max - len(out) { return ck_failed("bound check_state_bytes_max") }
+  push out ex_out_word(count + 1)
+  if len(section) - pg_word_bytes > pg_output_bytes_max - len(out) { return ck_failed("bound check_state_bytes_max") }
+  push out slice(section, pg_word_bytes, len(section))
+  if pg_word_bytes > pg_output_bytes_max - len(out) { return ck_failed("bound check_state_bytes_max") }
+  push out ex_out_word(len(row))
+  if len(row) > pg_output_bytes_max - len(out) { return ck_failed("bound check_state_bytes_max") }
+  push out row
+  return ck_passed(hex_of(out))
+}
+
+fn cxs_row_end(section: bytes<pg_output_bytes_max>, at: u64) -> u64 {
+  let start = ex_expect(at <= len(section), at)
+  let header = ex_expect(pg_word_bytes <= len(section) - start, start)
+  let size = ck_word(section, header)
+  let row = header + pg_word_bytes
+  let checked_size = ex_expect(size <= len(section) - row, size)
+  let minimum = ex_expect(checked_size >= pg_word_bytes + ck_type_node_bytes, checked_size)
+  let name_size = ck_word(section, row)
+  let bounded_name = ex_expect(name_size <= minimum - pg_word_bytes - ck_type_node_bytes, name_size)
+  let type_size = minimum - pg_word_bytes - bounded_name
+  let checked_type = ex_expect(type_size % ck_type_node_bytes == 0, type_size)
+  return row + pg_word_bytes + bounded_name + checked_type
+}
+
+fn cxs_find(section: bytes<pg_output_bytes_max>, name: text) -> u64 {
+  let count = ex_expect(ck_word(section, 0) <= pg_tokens_max, ck_word(section, 0))
+  var cursor = pg_word_bytes
+  loop field below pg_tokens_max while field < count {
+    let next = cxs_row_end(section, cursor)
+    let size = ck_word(section, cursor + pg_word_bytes)
+    let start = cursor + 2 * pg_word_bytes
+    let named = text_of(slice(section, start, start + size))
+    if named == name { return field }
+    cursor = next
+  }
+  let complete = ex_expect(cursor == len(section), cursor)
+  return pg_absent
+}
+
+fn cx_state_spent(section: bytes<pg_output_bytes_max>) -> u64 {
+  return cxs_find(section, "_spent")
+}
+
+fn cxs_initial(sums: bytes<pg_output_bytes_max>, typed: bytes<pg_output_bytes_max>) -> bool {
+  let size = ex_expect(len(typed) > 0 and len(typed) % ck_type_node_bytes == 0, len(typed))
+  let kind = ck_word(typed, size - ck_type_node_bytes)
+  if kind == ct_ir_u64 or kind == ct_ir_bool or kind == ct_ir_text or kind == ct_ir_list or kind == ct_ir_bytes { return true }
+  return cs_text_enum(sums, typed)
+}
+
+fn cxs_position(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, token: u64) -> text {
+  let position = pg_at(tokens, offsets, token)
+  return ex_decimal(ex_word(tokens, position + 1)) ++ ":" ++ ex_decimal(ex_word(tokens, position + 1 + pg_word_bytes))
+}
+
+fn cxs_fields(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, seen: bytes<pg_output_bytes_max>, section: bytes<pg_output_bytes_max>, vector: u64) -> gl_pair {
+  var cursor = ex_expect(ck_tag(events, vector) == 5, ck_next(events, vector))
+  var claimed = seen
+  var out = section
+  loop field below pg_tokens_max while ck_tag(events, cursor) != 6 {
+    let owner = ck_first(events, cm_field(events, cursor, 0))
+    let claim_error = gl_claim(tokens, offsets, constants, model_data, claimed, owner, "state field")
+    if claim_error != "" { return gl_pair_failed(claim_error) }
+    let source_type = cm_field(events, cursor, 1)
+    match tk_type(tokens, offsets, events, constants, sums, model_data, source_type) {
+      ck_failed(message) => { return gl_pair_failed(message) }
+      ck_passed(encoded_type) => {
+        let typed: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_type)
+        if not cxs_initial(sums, typed) {
+          let token = cm_reply_source_type_token(offsets, events, source_type)
+          return gl_pair_failed(ck_error(tokens, offsets, token, "state field '" ++ ck_name(tokens, offsets, owner) ++ "' has no initial value: state fields are u64, bool, text, text enums or lists"))
+        }
+        match cxs_append(out, ck_name(tokens, offsets, owner), typed) {
+          ck_failed(message) => { return gl_pair_failed(message) }
+          ck_passed(encoded_section) => { out = bytes_of_hex(encoded_section) }
+        }
+      }
+    }
+    if pg_word_bytes > pg_output_bytes_max - len(claimed) { return gl_pair_failed("bound check_state_seen_bytes_max") }
+    push claimed ex_out_word(owner)
+    cursor = cm_skip(events, cursor)
+  }
+  if ck_tag(events, cursor) != 6 { return gl_pair_failed("bound check_state_fields_max") }
+  return gl_pair_passed(hex_of(claimed), hex_of(out))
+}
+
+fn cxs_declarations(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, seen: bytes<pg_output_bytes_max>) -> gl_pair {
+  let count = ex_expect(len(items) % pg_word_bytes == 0, len(items) / pg_word_bytes)
+  let bounded = ex_expect(count <= pg_tokens_max, count)
+  var previous = pg_absent
+  var claimed = seen
+  var out: bytes<pg_output_bytes_max> = []
+  if pg_word_bytes > pg_output_bytes_max { return gl_pair_failed("bound check_state_bytes_max") }
+  push out ex_out_word(0)
+  loop item below pg_tokens_max while item < bounded {
+    let at = ck_word(items, item * pg_word_bytes)
+    if ck_first(events, at) == 18 {
+      let token = ck_second(events, at)
+      if previous != pg_absent {
+        return gl_pair_failed(ck_error(tokens, offsets, token, "a harness has one state block; one is already declared at " ++ cxs_position(tokens, offsets, previous)))
+      }
+      previous = token
+      match cxs_fields(tokens, offsets, events, constants, sums, model_data, claimed, out, cm_field(events, at, 0)) {
+        gl_pair_failed(message) => { return gl_pair_failed(message) }
+        gl_pair_passed(encoded_seen, encoded_section) => {
+          claimed = bytes_of_hex(encoded_seen)
+          out = bytes_of_hex(encoded_section)
+        }
+      }
+    }
+  }
+  return gl_pair_passed(hex_of(claimed), hex_of(out))
+}
+
+fn cxs_hidden_name(index: u64) -> text {
+  let checked = ex_expect(index < cxs_context_fields_count, index)
+  if checked == 0 { return "_session_started" }
+  if checked == 1 { return "_session_ended" }
+  if checked == 2 { return "_hook_decided" }
+  if checked == 3 { return "_hook_denied" }
+  if checked == 4 { return "_hook_responded" }
+  if checked == 5 { return "_hook_reason" }
+  if checked == 6 { return "_hook_input" }
+  return "_idle_runs"
+}
+
+fn cxs_hidden_kind(index: u64) -> u64 {
+  let checked = ex_expect(index < cxs_context_fields_count, index)
+  if checked == 7 { return ct_ir_u64 }
+  if checked == 5 or checked == 6 { return ct_ir_text }
+  return ct_ir_bool
+}
+
+fn cxs_hidden_wanted(events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, index: u64) -> bool {
+  let checked_index = ex_expect(index < cxs_context_fields_count, index)
+  let count = ex_expect(len(items) % pg_word_bytes == 0, len(items) / pg_word_bytes)
+  let bounded = ex_expect(count <= pg_tokens_max, count)
+  loop item below pg_tokens_max while item < bounded {
+    let at = ck_word(items, item * pg_word_bytes)
+    let kind = ck_first(events, at)
+    if kind == 23 {
+      let scalar = cm_field(events, at, 0)
+      let hook = ex_expect(ck_tag(events, scalar) == 7, ck_first(events, scalar))
+      if checked_index == 0 and hook == 2 { return true }
+      if checked_index >= 2 and checked_index <= 6 {
+        if hook == 0 or hook == 1 { return true }
+      }
+    }
+    if kind == 21 {
+      if checked_index == 1 {
+        let scalar = cm_field(events, at, 5)
+        let ends = ex_expect(ck_tag(events, scalar) == 7, ck_first(events, scalar))
+        let checked_ends = ex_expect(ends <= 1, ends)
+        if checked_ends == 1 { return true }
+      }
+      if checked_index == 7 {
+        let option = cm_field(events, at, 7)
+        let present = ex_expect(ck_tag(events, option) == 4, ck_first(events, option))
+        let checked_present = ex_expect(present <= 1, present)
+        if checked_present == 1 { return true }
+      }
+    }
+  }
+  return false
+}
+
+fn cxs_context(events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, section: bytes<pg_output_bytes_max>) -> ck_result {
+  var out = section
+  loop hidden below cxs_context_fields_count {
+    if cxs_hidden_wanted(events, items, hidden) {
+      let typed: bytes<pg_output_bytes_max> = ct_record(cxs_hidden_kind(hidden), pg_absent, pg_absent, 0, 0)
+      match cxs_append(out, cxs_hidden_name(hidden), typed) {
+        ck_failed(message) => { return ck_failed(message) }
+        ck_passed(encoded_section) => { out = bytes_of_hex(encoded_section) }
+      }
+    }
+  }
+  return ck_passed(hex_of(out))
+}
+
+fn cxs_paid_name(index: u64) -> text {
+  let checked = ex_expect(index < cxs_paid_fields_count, index)
+  if checked == 0 { return "_spent" }
+  if checked == 1 { return "_paid_tag" }
+  if checked == 2 { return "_paid_more" }
+  if checked == 3 { return "_paid_ref" }
+  return "_paid_text"
+}
+
+fn cxs_paid_kind(index: u64) -> u64 {
+  let checked = ex_expect(index < cxs_paid_fields_count, index)
+  if checked == 0 or checked == 1 { return ct_ir_u64 }
+  if checked == 2 { return ct_ir_bool }
+  return ct_ir_text
+}
+
+fn cxs_paid_fixed(section: bytes<pg_output_bytes_max>) -> ck_result {
+  var out = section
+  loop hidden below cxs_paid_fields_count {
+    let typed: bytes<pg_output_bytes_max> = ct_record(cxs_paid_kind(hidden), pg_absent, pg_absent, 0, 0)
+    match cxs_append(out, cxs_paid_name(hidden), typed) {
+      ck_failed(message) => { return ck_failed(message) }
+      ck_passed(encoded_section) => { out = bytes_of_hex(encoded_section) }
+    }
+  }
+  return ck_passed(hex_of(out))
+}
+
+fn cxs_paid_tools(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, sums: bytes<pg_output_bytes_max>, tools: bytes<pg_output_bytes_max>, section: bytes<pg_output_bytes_max>) -> ck_result {
+  let count = ex_expect(ck_word(tools, 0) <= pg_tokens_max, ck_word(tools, 0))
+  var out = section
+  loop tool_id below pg_tokens_max while tool_id < count {
+    let row = gl_tool_row(tools, tool_id)
+    let paid = ex_expect(ck_word(row, 7 * pg_word_bytes) <= 1, ck_word(row, 7 * pg_word_bytes))
+    if paid == 1 {
+      let typed = gl_tool_return(tools, tool_id)
+      if not cs_plain(typed, ct_ir_text) {
+        let name = "_paid_value_" ++ cm_type_name(tokens, offsets, sums, typed)
+        if cxs_find(out, name) == pg_absent {
+          match cxs_append(out, name, typed) {
+            ck_failed(message) => { return ck_failed(message) }
+            ck_passed(encoded_section) => { out = bytes_of_hex(encoded_section) }
+          }
+        }
+      }
+    }
+  }
+  return ck_passed(hex_of(out))
+}
+
+fn cxs_paid(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, sums: bytes<pg_output_bytes_max>, tools: bytes<pg_output_bytes_max>, wallet_data: bytes<pg_output_bytes_max>, section: bytes<pg_output_bytes_max>) -> ck_result {
+  let size = ex_expect(len(wallet_data) == cxw_wallet_bytes, len(wallet_data))
+  if ck_word(wallet_data, 0) == pg_absent { return ck_passed(hex_of(section)) }
+  match cxs_paid_fixed(section) {
+    ck_failed(message) => { return ck_failed(message) }
+    ck_passed(encoded_section) => {
+      let fixed: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_section)
+      return cxs_paid_tools(tokens, offsets, sums, tools, fixed)
+    }
+  }
+}
+
+fn cx_state(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, tools: bytes<pg_output_bytes_max>, wallet_data: bytes<pg_output_bytes_max>, seen: bytes<pg_output_bytes_max>) -> gl_pair {
+  match cxs_declarations(tokens, offsets, events, items, constants, sums, model_data, seen) {
+    gl_pair_failed(message) => { return gl_pair_failed(message) }
+    gl_pair_passed(encoded_seen, encoded_section) => {
+      let section: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_section)
+      match cxs_context(events, items, section) {
+        ck_failed(message) => { return gl_pair_failed(message) }
+        ck_passed(encoded_context) => {
+          let context: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_context)
+          match cxs_paid(tokens, offsets, sums, tools, wallet_data, context) {
+            ck_failed(message) => { return gl_pair_failed(message) }
+            ck_passed(encoded_state) => { return gl_pair_passed(encoded_seen, encoded_state) }
+          }
+        }
+      }
+    }
+  }
+}
