@@ -86,8 +86,8 @@ fn body_flat(tokens: bytes<tokens_bytes_max>, value: bytes<tokens_bytes_max>) ->
   let imports_at = catalog_skip(value, word_bytes)
   let functions_at = catalog_skip(value, imports_at)
   let count = catalog_word(value, functions_at + word_bytes)
-  var functions: bytes<tokens_bytes_max> = []
-  var exports: bytes<tokens_bytes_max> = []
+  var function_bytes: bytes<tokens_bytes_max> = []
+  var export_entries: bytes<tokens_bytes_max> = []
   var export_count = 0
   var at = functions_at + 2 * word_bytes
   loop function below items_max while function < count {
@@ -96,35 +96,35 @@ fn body_flat(tokens: bytes<tokens_bytes_max>, value: bytes<tokens_bytes_max>) ->
     let encoded = body_function_flat(tokens, record, value)
     if before(encoded, " ") != "ok" { return encoded }
     let bytes: bytes<tokens_bytes_max> = bytes_of_hex(after(encoded, " "))
-    if len(bytes) > flat_bytes_max - len(functions) { return "body bound: flat_bytes_max functions" }
-    push functions bytes
+    if len(bytes) > flat_bytes_max - len(function_bytes) { return "body bound: flat_bytes_max functions" }
+    push function_bytes bytes
     let export_at = body_export_at(record)
     if catalog_word(record, export_at) != 0 {
       let name_at = export_at + word_bytes
       let name_end = catalog_skip(record, name_at)
       let export_bytes = name_end - name_at + 1 + word_bytes
-      if export_bytes > flat_bytes_max - len(exports) { return "body bound: flat_bytes_max exports" }
-      push exports slice(record, name_at, name_end)
-      push exports assembly_function_kind
-      push exports catalog_out(catalog_word(record, catalog_skip(record, 0)))
+      if export_bytes > flat_bytes_max - len(export_entries) { return "body bound: flat_bytes_max exports" }
+      push export_entries slice(record, name_at, name_end)
+      push export_entries assembly_function_kind
+      push export_entries catalog_out(catalog_word(record, catalog_skip(record, 0)))
       export_count = export_count + 1
     }
     at = next
   }
   let prefix_bytes = functions_at - word_bytes - 2 * word_bytes
   let overhead = word_bytes + body_flat_tail_words * word_bytes
-  let payload = prefix_bytes + len(functions) + len(exports)
+  let payload = prefix_bytes + len(function_bytes) + len(export_entries)
   if payload > flat_bytes_max - overhead { return "body bound: flat_bytes_max module" }
   var out: bytes<flat_bytes_max> = []
   push out slice(value, 2 * word_bytes, imports_at)
   push out slice(value, imports_at + word_bytes, functions_at)
   push out catalog_out(count)
-  push out functions
+  push out function_bytes
   push out catalog_out(0)
   push out catalog_out(0)
   push out catalog_out(0)
   push out catalog_out(export_count)
-  push out exports
+  push out export_entries
   push out catalog_out(0)
   return "ok " ++ hex_of(out)
 }
@@ -155,10 +155,14 @@ on body_parse(input: text) -> text {
   return body_project(input, "$f", body_projection_raw)
 }
 
+on body_parse_selected(input: text, selected: text) -> text {
+  return body_project(input, selected, body_projection_raw)
+}
+
 on body_flatten(input: text) -> text {
-  return body_project(input, "$f", body_projection_flat)
+  return body_project(input, "", body_projection_flat)
 }
 
 on body_encode(input: text) -> text {
-  return body_project(input, "$f", body_projection_wasm)
+  return body_project(input, "", body_projection_wasm)
 }

@@ -106,7 +106,7 @@ fn body_label_count(labels: bytes<tokens_bytes_max>) -> u64 {
 fn body_label(tokens: bytes<tokens_bytes_max>, at: u64, labels: bytes<tokens_bytes_max>) -> text {
   let line = catalog_word(tokens, at + 1)
   if tokens[at] != token_atom { return failure(line, "expected a label") }
-  let name = catalog_payload(tokens, at)
+  let label_name = catalog_payload(tokens, at)
   var cursor = len(labels)
   var depth = 0
   var found = catalog_missing
@@ -114,34 +114,34 @@ fn body_label(tokens: bytes<tokens_bytes_max>, at: u64, labels: bytes<tokens_byt
     let width = catalog_word(labels, body_expect(cursor >= word_bytes, cursor) - word_bytes)
     let start = body_expect(width <= cursor, cursor) - body_expect(width >= 2 * word_bytes, width)
     let stored = slice(labels, start + word_bytes, cursor - word_bytes)
-    if catalog_equal(name, stored) { found = depth }
+    if catalog_equal(label_name, stored) { found = depth }
     cursor = start
     depth = depth + 1
   }
   let remaining = body_expect(cursor == 0 or found != catalog_missing, cursor)
   if remaining == 0 and found == catalog_missing {
-    if len(body_number(name)) == word_bytes { return failure(line, "body unsupported: i128 sign inversion") }
-    let number = body_number_u32(name)
+    if len(body_number(label_name)) == word_bytes { return failure(line, "body unsupported: i128 sign inversion") }
+    let number = body_number_u32(label_name)
     if number != catalog_missing {
       if number < body_label_count(labels) { found = number }
     }
   }
-  if found == catalog_missing { return failure(line, "unknown label " ++ text_of(name)) }
+  if found == catalog_missing { return failure(line, "unknown label " ++ text_of(label_name)) }
   return "ok " ++ hex_of(catalog_out(found))
 }
 
 fn body_branch(tokens: bytes<tokens_bytes_max>, head_at: u64, end: u64, labels: bytes<tokens_bytes_max>) -> text {
-  let word = catalog_payload(tokens, head_at)
+  let instruction_name = catalog_payload(tokens, head_at)
   let line = catalog_word(tokens, head_at + 1)
   var at = catalog_next(tokens, head_at)
   var out: bytes<tokens_bytes_max> = []
-  if not catalog_is(word, "br_table") {
-    if at >= end { return failure(line, text_of(word) ++ " needs an immediate") }
+  if not catalog_is(instruction_name, "br_table") {
+    if at >= end { return failure(line, text_of(instruction_name) ++ " needs an immediate") }
     let resolved = body_label(tokens, at, labels)
     if before(resolved, " ") != "ok" { return resolved }
     let value: bytes<tokens_bytes_max> = bytes_of_hex(after(resolved, " "))
     push out catalog_out(body_item_next(tokens, at))
-    if catalog_is(word, "br") { push out 12 } else { push out 13 }
+    if catalog_is(instruction_name, "br") { push out 12 } else { push out 13 }
     push out unsigned(catalog_word(value, 0))
     return "ok " ++ hex_of(out)
   }
@@ -183,12 +183,12 @@ fn body_instruction_line(tokens: bytes<tokens_bytes_max>, at: u64, line: u64) ->
 }
 
 fn body_flat_instruction(tokens: bytes<tokens_bytes_max>, head: u64, end: u64, line: u64, record: bytes<tokens_bytes_max>, catalog: bytes<tokens_bytes_max>, labels: bytes<tokens_bytes_max>) -> text {
-  let word = catalog_payload(tokens, head)
+  let instruction_name = catalog_payload(tokens, head)
   var next = catalog_next(tokens, head)
   var action = body_labels_keep
   var label = body_label_absent
   var instruction: bytes<tokens_bytes_max> = []
-  if catalog_is(word, "block") or catalog_is(word, "loop") or catalog_is(word, "if") {
+  if catalog_is(instruction_name, "block") or catalog_is(instruction_name, "loop") or catalog_is(instruction_name, "if") {
     let parsed = body_block_type(tokens, next, end)
     if before(parsed, " ") != "ok" { return parsed }
     let value: bytes<tokens_bytes_max> = bytes_of_hex(after(parsed, " "))
@@ -196,13 +196,13 @@ fn body_flat_instruction(tokens: bytes<tokens_bytes_max>, head: u64, end: u64, l
     label = catalog_word(value, word_bytes)
     action = body_labels_push
     var opcode = 4
-    if catalog_is(word, "block") { opcode = 2 }
-    if catalog_is(word, "loop") { opcode = 3 }
+    if catalog_is(instruction_name, "block") { opcode = 2 }
+    if catalog_is(instruction_name, "loop") { opcode = 3 }
     push instruction opcode
     push instruction catalog_word(value, 2 * word_bytes)
   } else {
-    if catalog_is(word, "else") { push instruction 5 } else {
-      if catalog_is(word, "end") {
+    if catalog_is(instruction_name, "else") { push instruction 5 } else {
+      if catalog_is(instruction_name, "end") {
         if len(labels) == 0 { return failure(line, "end without a block") }
         action = body_labels_pop
         push instruction 11
@@ -257,23 +257,23 @@ fn body_folded_step(tokens: bytes<tokens_bytes_max>, frame: bytes<tokens_bytes_m
   let head = catalog_next(tokens, opened)
   if head >= end { return failure(line, "a folded instruction starts with its name") }
   if tokens[head] != token_atom { return failure(line, "a folded instruction starts with its name") }
-  let word = catalog_payload(tokens, head)
+  let instruction_name = catalog_payload(tokens, head)
   var at = catalog_next(tokens, head)
   var frames: bytes<tokens_bytes_max> = []
   var instruction: bytes<tokens_bytes_max> = []
-  if catalog_is(word, "then") or catalog_is(word, "else") { return failure(line, text_of(word) ++ " outside an if") }
-  if catalog_is(word, "block") or catalog_is(word, "loop") or catalog_is(word, "if") {
+  if catalog_is(instruction_name, "then") or catalog_is(instruction_name, "else") { return failure(line, text_of(instruction_name) ++ " outside an if") }
+  if catalog_is(instruction_name, "block") or catalog_is(instruction_name, "loop") or catalog_is(instruction_name, "if") {
     let parsed = body_block_type(tokens, at, end)
     if before(parsed, " ") != "ok" { return parsed }
     let value: bytes<tokens_bytes_max> = bytes_of_hex(after(parsed, " "))
     at = catalog_word(value, 0)
     let label = catalog_word(value, word_bytes)
     let block_code = catalog_word(value, 2 * word_bytes)
-    if catalog_is(word, "if") {
+    if catalog_is(instruction_name, "if") {
       push frames body_frame(body_conditions_task, head, end, at, 0, label, block_code, line)
       return body_change(body_labels_keep, body_label_absent, frames, instruction)
     }
-    if catalog_is(word, "block") { push instruction 2 } else { push instruction 3 }
+    if catalog_is(instruction_name, "block") { push instruction 2 } else { push instruction 3 }
     push instruction block_code
     push frames body_frame(body_close_task, 0, 0, 0, 0, body_label_absent, 0, 0)
     push frames body_sequence_frame(at, end)
@@ -385,16 +385,16 @@ fn body_labels_apply(tokens: bytes<tokens_bytes_max>, labels: bytes<tokens_bytes
     return "ok " ++ hex_of(slice(labels, 0, end))
   }
   let checked = body_expect(action == body_labels_push, label)
-  var name: bytes<tokens_bytes_max> = []
+  var label_name: bytes<tokens_bytes_max> = []
   if checked != body_label_absent {
-    name = catalog_payload(tokens, checked)
-    let valid = body_expect(catalog_named(name), checked)
-    name = catalog_payload(tokens, valid)
+    label_name = catalog_payload(tokens, checked)
+    let valid = body_expect(catalog_named(label_name), checked)
+    label_name = catalog_payload(tokens, valid)
   }
-  if len(name) + 2 * word_bytes > tokens_bytes_max - len(labels) { return "body bound: label bytes" }
+  if len(label_name) + 2 * word_bytes > tokens_bytes_max - len(labels) { return "body bound: label bytes" }
   var out = labels
-  push out catalog_blob(name)
-  push out catalog_out(len(name) + 2 * word_bytes)
+  push out catalog_blob(label_name)
+  push out catalog_out(len(label_name) + 2 * word_bytes)
   return "ok " ++ hex_of(out)
 }
 

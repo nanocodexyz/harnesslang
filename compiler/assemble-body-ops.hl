@@ -74,11 +74,11 @@ fn body_ops_function(tokens: bytes<tokens_bytes_max>, at: u64, catalog: bytes<to
 }
 
 fn body_ops_constant(tokens: bytes<tokens_bytes_max>, at: u64, opcode: u64, line: u64) -> text {
-  var word = "i64.const"
-  if opcode == assembly_i32_constant { word = "i32.const" }
-  if tokens[at] != token_atom { return failure(line, word ++ " needs a number") }
+  var instruction_name = "i64.const"
+  if opcode == assembly_i32_constant { instruction_name = "i32.const" }
+  if tokens[at] != token_atom { return failure(line, instruction_name ++ " needs a number") }
   let number = body_number(catalog_payload(tokens, at))
-  if len(number) == 0 { return failure(line, word ++ " needs a number") }
+  if len(number) == 0 { return failure(line, instruction_name ++ " needs a number") }
   if len(number) == word_bytes { return failure(line, "body unsupported: i128 sign inversion") }
   let negative = catalog_word(number, 0) != 0
   var value = body_number_low(number)

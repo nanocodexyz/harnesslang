@@ -19,6 +19,7 @@ PINS = {
     "src/emit/wasm/flat.rs": "c0d0da7c54e42fb9c1dd301574c053e66ee393af2377feab07ab1aa4ec9e8097",
     "src/emit/wasm/shake.rs": "16e1ba0e073e7823ce36cb705aec72a64b1497145a6fb8b4d66b046a199965f5",
     "src/syntax/parser.rs": "aff57c52e974bdd401ecd4186c0aa806697d2ccfdfcc1e4062380b98d5b4868d",
+    "src/check/handler.rs": "6ccd688ac839ee4bf61803983351ddbde55130002874afaac4b8ee8cfcaa82a2",
     "src/check/handler/pure.rs": "30e161ce97256b583aefa305e8bb49a18afdae95f4a56631dcab39bd4c8978d1",
 }
 LIBRARIES = (
@@ -36,8 +37,9 @@ COMPONENTS = (
 )
 CONTRACT = {
     "status": "source-ready-unexecuted",
+    "tool_scope": "Composition and narrow static inventories only. No fixture executor, oracle driver or runnable conformance gate is implemented by this script.",
     "base": BASE,
-    "entry": "body_parse selects $f raw body; body_flatten compiles all catalog functions to existing flat Module wire; body_encode passes that flat hex to unchanged encode_hex",
+    "entry": "body_parse selects $f raw body; body_parse_selected accepts input and explicit selected name independently of body_flatten, which compiles all catalog functions to existing flat Module wire without selected-body lookup; body_encode passes that flat hex to unchanged encode_hex",
     "reuse": "Exact raw lexer/catalog/names/header/encoder sources and retained scalar opcode lookup; no WAT tokenizer or HL-source parser duplicated",
     "context": "Explicit admitted module forms func/import only, raw names/local records from catalog v1. Memory instructions and numeric global indices emit raw Body bytes without module validation. No invented global or static symbol map.",
     "frontier": "Other module environment forms rejected explicitly; no layout/shake/reachability/full WAT/module claim. Nonascii unknown-function Debug formatting and overflowing i128 sign inversion have checked unsupported results, not claimed Rust diagnostic parity.",
@@ -182,6 +184,32 @@ def declaration_order(source):
     return {"pure_functions": len(functions), "reserved_bindings": [], "method": "literal-masked declaration/call inventory only, not an HL parser/typecheck"}
 
 
+def binding_inventory(source):
+    masked = mask_literals(source)
+    functions = set(re.findall(r"^fn +(\w+)\(", masked, re.M))
+    checker = checked_source("src/check/handler.rs").decode()
+    rule = 'if self.globals.functions.contains_key(&name.text) {'
+    diagnostic = 'return error(name.at, format!("\'{}\' is already a fn", name.text));'
+    if checker.count(rule) != 1 or checker.count(diagnostic) != 1:
+        raise ValueError("pure function shadow-rule source anchor")
+    bindings = []
+    for relative in COMPONENTS:
+        component = mask_literals(checked_source(relative).decode())
+        for match in re.finditer(r"\b(?:let|var|loop) +(\w+)", component):
+            bindings.append({"path": relative, "line": component.count("\n", 0, match.start()) + 1,
+                             "name": match.group(1), "kind": "local-or-loop"})
+        for signature in re.finditer(r"^(?:fn|on) +\w+\(([^\n]*)\)", component, re.M):
+            for match in re.finditer(r"\b(\w+)\s*:", signature.group(1)):
+                bindings.append({"path": relative, "line": component.count("\n", 0, signature.start()) + 1,
+                                 "name": match.group(1), "kind": "parameter"})
+    collisions = [binding for binding in bindings if binding["name"] in functions]
+    if collisions:
+        raise ValueError(f"component binding shadows pure function: {collisions}")
+    return {"component_bindings": len(bindings), "composed_pure_functions": len(functions),
+            "collisions": [], "checker": "src/check/handler.rs", "rule_anchor": rule,
+            "method": "literal-masked let/var/loop and single-line fn/on parameter inventory in owned components against every composed pure function; not checker execution or a general parser"}
+
+
 def opcode_inventory():
     rust = checked_source("src/emit/wasm/assemble.rs").decode()
     constants = {}
@@ -215,6 +243,17 @@ def fixture_inventory():
     for case in cases:
         if not isinstance(case["source"], str):
             raise ValueError(f"fixture source type: {case['name']}")
+        mode = case.get("oracle_mode")
+        projection = case.get("projection")
+        if mode not in ("body", "flat"):
+            raise ValueError(f"fixture oracle mode: {case['name']}")
+        if mode == "body":
+            if projection != "raw-body" or not isinstance(case.get("selected"), str):
+                raise ValueError(f"fixture raw-body selection contract: {case['name']}")
+        elif projection != "module-flat" or "selected" in case:
+            raise ValueError(f"fixture module-flat selection contract: {case['name']}")
+        if case.get("status") != "source-derived-unexecuted":
+            raise ValueError(f"fixture prediction status: {case['name']}")
     anchors = []
     for mutant in data["mutants"]:
         source = (ROOT / mutant["path"]).read_text()
@@ -228,7 +267,8 @@ def fixture_inventory():
         if mutant["case"] not in names:
             raise ValueError(f"mutation fixture absent: {mutant['name']}")
         anchors.append({"name": mutant["name"], "path": mutant["path"], "occurrences": count, "case": mutant["case"]})
-    return data, {"cases": len(cases), "mutants": anchors, "executed": 0}
+    return data, {"cases": len(cases), "mode_counts": {mode: sum(case["oracle_mode"] == mode for case in cases) for mode in ("body", "flat")},
+                  "mutants": anchors, "executed": 0, "executor_implemented": False}
 
 
 def main():
@@ -251,8 +291,9 @@ def main():
     report = {"contract": CONTRACT, "python": sys.version, "consumed": consumed,
               "new_files": inventories, "retained_rust_compiler_lines": retained, "rust_removed": 0,
               "generated": identity(combined), "declarations": declaration_inventory, "declaration_order": declaration_order(combined.decode()),
+              "component_binding_inventory": binding_inventory(combined.decode()),
               "fixture_static_inventory": fixture_report, "opcode_static_inventory": opcode_inventory(),
-              "checks": ["exact retained-source hashes", "unique captured-byte composition anchors", "Python AST", "unique declarations", "literal-aware balanced delimiters", "fixture JSON and exact mutation anchors", "literal scalar/memory opcode inventory", "literal-masked pure declaration order and reserved bindings"],
+              "checks": ["exact retained-source hashes", "unique captured-byte composition anchors", "Python AST", "unique declarations", "literal-aware balanced delimiters", "fixture JSON and exact mutation anchors", "literal scalar/memory opcode inventory", "literal-masked pure declaration order and reserved bindings", "owned component bindings against all composed pure functions"],
               "not_checked": ["HL parsing/type/bounds proof", "Rust oracle compilation", "byte/error parity", "mutation detection", "runtime validity", "full corpus"]}
     args.out.mkdir(parents=True)
     (args.out / "body-combined.hl").write_bytes(combined)

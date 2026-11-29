@@ -69,57 +69,64 @@ mod assemble {
         Ok((names, module, bodies))
     }
 
-    pub fn body_projection(
-        source: &str,
-        selected: &str,
-        with_flat: bool,
-    ) -> Result<(Vec<u8>, Option<Vec<u8>>), String> {
+    fn projection_forms(source: &str) -> Result<Vec<Sexp>, String> {
         if source.len() > BODY_SOURCE_BYTES_MAX {
             return Err("body bound: source_bytes_max".to_owned());
         }
-        let forms = tokenize(source)?;
-        let (names, mut module, bodies) = projection_headers(&forms)?;
-        let mut selected_body = None;
+        tokenize(source)
+    }
+
+    pub fn body_projection(source: &str, selected: &str) -> Result<Vec<u8>, String> {
+        let forms = projection_forms(source)?;
+        let (names, _, bodies) = projection_headers(&forms)?;
         for (parsed, items, ty) in bodies {
-            let is_selected = parsed.name.as_deref() == Some(selected);
-            if !is_selected && !with_flat {
-                continue;
-            }
-            let compiled = function(&names, &parsed, items, ty)?;
-            if is_selected {
-                let mut body = compiled.body.clone();
+            if parsed.name.as_deref() == Some(selected) {
+                let mut body = function(&names, &parsed, items, ty)?.body;
                 assert_eq!(body.pop(), Some(OP_END));
-                selected_body = Some(body);
-            }
-            if with_flat {
-                module.functions.push(compiled);
+                return Ok(body);
             }
         }
-        let body = selected_body
-            .ok_or_else(|| "body invalid: selected function not found".to_owned())?;
-        let flat = with_flat.then(|| super::flat::flatten(&module));
-        Ok((body, flat))
+        Err("body invalid: selected function not found".to_owned())
     }
+
+    pub fn module_flat_projection(source: &str) -> Result<Vec<u8>, String> {
+        let forms = projection_forms(source)?;
+        let (names, mut module, bodies) = projection_headers(&forms)?;
+        for (parsed, items, ty) in bodies {
+            module.functions.push(function(&names, &parsed, items, ty)?);
+        }
+        Ok(super::flat::flatten(&module))
+    }
+}
+
+enum Projection<'a> {
+    Body { selected: &'a str },
+    Flat,
 }
 
 fn run() -> Result<(), String> {
     let arguments: Vec<String> = std::env::args().collect();
-    let (input, body_path, flat_path, selected) = match arguments.as_slice() {
-        [_, input, body] => (input, body, None, "$f"),
-        [_, input, body, flat] => (input, body, Some(flat), "$f"),
-        [_, input, body, flat, selected] => (input, body, Some(flat), selected.as_str()),
+    let (input, output, projection) = match arguments.as_slice() {
+        [_, mode, input, body] if mode == "body" => {
+            (input, body, Projection::Body { selected: "$f" })
+        }
+        [_, mode, input, body, selected] if mode == "body" => {
+            (input, body, Projection::Body { selected })
+        }
+        [_, mode, input, flat] if mode == "flat" => (input, flat, Projection::Flat),
+        [_, input, body] => (input, body, Projection::Body { selected: "$f" }),
         _ => {
             return Err(
-                "usage: bootstrap-assemble-body-oracle SOURCE BODY [FLAT [SELECTED]]".to_owned(),
+                "usage: bootstrap-assemble-body-oracle body SOURCE BODY [SELECTED] | flat SOURCE FLAT | SOURCE BODY".to_owned(),
             );
         }
     };
     let source = fs::read_to_string(input).map_err(|error| error.to_string())?;
-    let (body, flat) = assemble::body_projection(&source, selected, flat_path.is_some())?;
-    fs::write(body_path, body).map_err(|error| error.to_string())?;
-    if let Some(path) = flat_path {
-        fs::write(path, flat.expect("flat requested")).map_err(|error| error.to_string())?;
-    }
+    let bytes = match projection {
+        Projection::Body { selected } => assemble::body_projection(&source, selected)?,
+        Projection::Flat => assemble::module_flat_projection(&source)?,
+    };
+    fs::write(output, bytes).map_err(|error| error.to_string())?;
     Ok(())
 }
 
