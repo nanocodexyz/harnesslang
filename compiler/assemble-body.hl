@@ -1,0 +1,164 @@
+harness body
+
+const body_projection_raw: u64 = 0
+const body_projection_flat: u64 = 1
+const body_projection_wasm: u64 = 2
+const body_flat_tail_words: u64 = 5
+
+fn body_context(tokens: bytes<tokens_bytes_max>) -> text {
+  var at = 0
+  loop form below items_max while at < len(tokens) {
+    if tokens[at] != token_open { return "catalog invalid: top level list" }
+    let end = catalog_end(tokens, at)
+    let head = catalog_next(tokens, at)
+    if head >= end { return "catalog invalid: empty top level" }
+    if tokens[head] != token_atom { return "catalog invalid: top level head" }
+    let payload = catalog_payload(tokens, head)
+    if not catalog_is(payload, "func") and not catalog_is(payload, "import") {
+      return failure(catalog_word(tokens, head + 1), "body unsupported: module environment form")
+    }
+    at = catalog_next(tokens, end)
+  }
+  if at != len(tokens) { return "body bound: items_max module forms" }
+  return ""
+}
+
+fn body_function_line(tokens: bytes<tokens_bytes_max>, record: bytes<tokens_bytes_max>) -> u64 {
+  let fields = catalog_skip(record, 0)
+  let body_end = catalog_word(record, fields + 3 * word_bytes)
+  var at = 0
+  loop form below items_max while at < len(tokens) {
+    let end = catalog_end(tokens, at)
+    if end == body_end { return catalog_word(tokens, catalog_next(tokens, at) + 1) }
+    at = catalog_next(tokens, end)
+  }
+  return 0
+}
+
+fn body_selected(tokens: bytes<tokens_bytes_max>, value: bytes<tokens_bytes_max>, selected: bytes<tokens_bytes_max>) -> text {
+  let imports_at = catalog_skip(value, word_bytes)
+  let functions_at = catalog_skip(value, imports_at)
+  let count = catalog_word(value, functions_at + word_bytes)
+  var at = functions_at + 2 * word_bytes
+  loop function below items_max while function < count {
+    let next = expr_record_end(value, at)
+    let symbol_end = catalog_skip(value, at)
+    if catalog_equal(slice(value, at + word_bytes, symbol_end), selected) {
+      return body_run(tokens, slice(value, at, next), value)
+    }
+    at = next
+  }
+  return "body invalid: selected function not found"
+}
+
+fn body_export_at(record: bytes<tokens_bytes_max>) -> u64 {
+  let params_at = catalog_skip(record, 0) + 4 * word_bytes
+  let locals_at = catalog_skip(record, params_at)
+  let names_at = catalog_skip(record, locals_at)
+  let count = catalog_word(record, names_at)
+  var at = names_at + word_bytes
+  loop entry below locals_max while entry < count { at = catalog_skip(record, at) + word_bytes }
+  return at
+}
+
+fn body_function_flat(tokens: bytes<tokens_bytes_max>, record: bytes<tokens_bytes_max>, value: bytes<tokens_bytes_max>) -> text {
+  let result = body_run(tokens, record, value)
+  if before(result, " ") != "ok" { return result }
+  let raw: bytes<tokens_bytes_max> = bytes_of_hex(after(result, " "))
+  let fields = catalog_skip(record, 0)
+  let params_at = fields + 4 * word_bytes
+  let locals_at = catalog_skip(record, params_at)
+  let names_at = catalog_skip(record, locals_at)
+  let locals_bytes = names_at - locals_at
+  let overhead = 2 * word_bytes + 1
+  if len(raw) > flat_bytes_max - overhead { return "body bound: flat_bytes_max function body" }
+  if locals_bytes > flat_bytes_max - overhead - len(raw) { return "body bound: flat_bytes_max function locals" }
+  var out: bytes<tokens_bytes_max> = []
+  push out catalog_out(catalog_word(record, fields + word_bytes))
+  push out slice(record, locals_at, names_at)
+  push out catalog_out(len(raw) + 1)
+  push out raw
+  push out assembly_function_end
+  return "ok " ++ hex_of(out)
+}
+
+fn body_flat(tokens: bytes<tokens_bytes_max>, value: bytes<tokens_bytes_max>) -> text {
+  let imports_at = catalog_skip(value, word_bytes)
+  let functions_at = catalog_skip(value, imports_at)
+  let count = catalog_word(value, functions_at + word_bytes)
+  var functions: bytes<tokens_bytes_max> = []
+  var exports: bytes<tokens_bytes_max> = []
+  var export_count = 0
+  var at = functions_at + 2 * word_bytes
+  loop function below items_max while function < count {
+    let next = expr_record_end(value, at)
+    let record = slice(value, at, next)
+    let encoded = body_function_flat(tokens, record, value)
+    if before(encoded, " ") != "ok" { return encoded }
+    let bytes: bytes<tokens_bytes_max> = bytes_of_hex(after(encoded, " "))
+    if len(bytes) > flat_bytes_max - len(functions) { return "body bound: flat_bytes_max functions" }
+    push functions bytes
+    let export_at = body_export_at(record)
+    if catalog_word(record, export_at) != 0 {
+      let name_at = export_at + word_bytes
+      let name_end = catalog_skip(record, name_at)
+      let export_bytes = name_end - name_at + 1 + word_bytes
+      if export_bytes > flat_bytes_max - len(exports) { return "body bound: flat_bytes_max exports" }
+      push exports slice(record, name_at, name_end)
+      push exports assembly_function_kind
+      push exports catalog_out(catalog_word(record, catalog_skip(record, 0)))
+      export_count = export_count + 1
+    }
+    at = next
+  }
+  let prefix_bytes = functions_at - word_bytes - 2 * word_bytes
+  let overhead = word_bytes + body_flat_tail_words * word_bytes
+  let payload = prefix_bytes + len(functions) + len(exports)
+  if payload > flat_bytes_max - overhead { return "body bound: flat_bytes_max module" }
+  var out: bytes<flat_bytes_max> = []
+  push out slice(value, 2 * word_bytes, imports_at)
+  push out slice(value, imports_at + word_bytes, functions_at)
+  push out catalog_out(count)
+  push out functions
+  push out catalog_out(0)
+  push out catalog_out(0)
+  push out catalog_out(0)
+  push out catalog_out(export_count)
+  push out exports
+  push out catalog_out(0)
+  return "ok " ++ hex_of(out)
+}
+
+fn body_project(source: text, selected: text, projection: u64) -> text {
+  let lexed = tokenize(source)
+  if before(lexed, " ") != "ok" { return lexed }
+  let tokens: bytes<tokens_bytes_max> = bytes_of_hex(after(lexed, " "))
+  let validated = catalog_validate(tokens)
+  if validated != "" { return validated }
+  let context = body_context(tokens)
+  if context != "" { return context }
+  let parsed = catalog_tokens(tokens)
+  if before(parsed, " ") != "ok" { return parsed }
+  let value: bytes<tokens_bytes_max> = bytes_of_hex(after(parsed, " "))
+  if projection == body_projection_raw {
+    let symbol: bytes<tokens_bytes_max> = bytes_of(selected)
+    return body_selected(tokens, value, symbol)
+  }
+  let flat = body_flat(tokens, value)
+  if before(flat, " ") != "ok" { return flat }
+  if projection == body_projection_flat { return flat }
+  if projection != body_projection_wasm { return "body invariant: projection" }
+  return "ok " ++ encode_hex(after(flat, " "))
+}
+
+on body_parse(input: text) -> text {
+  return body_project(input, "$f", body_projection_raw)
+}
+
+on body_flatten(input: text) -> text {
+  return body_project(input, "$f", body_projection_flat)
+}
+
+on body_encode(input: text) -> text {
+  return body_project(input, "$f", body_projection_wasm)
+}

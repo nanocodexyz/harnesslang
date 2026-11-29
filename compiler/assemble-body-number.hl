@@ -1,0 +1,128 @@
+harness body_number
+
+const body_number_words: u64 = 4
+const body_number_bytes: u64 = 20
+const body_limb_radix: u64 = 4294967296
+const body_limb_max: u64 = 4294967295
+const body_i128_sign: u64 = 2147483648
+const body_decimal_digits_max: u64 = 39
+
+fn body_number_low(value: bytes<tokens_bytes_max>) -> u64 {
+  return catalog_word(value, word_bytes) + catalog_word(value, 2 * word_bytes) * body_limb_radix
+}
+
+fn body_number_high(value: bytes<tokens_bytes_max>) -> u64 {
+  return catalog_word(value, 3 * word_bytes) + catalog_word(value, 4 * word_bytes) * body_limb_radix
+}
+
+fn body_number_digits(cleaned: bytes<tokens_bytes_max>, start: u64, radix: u64, inner_negative: bool, outer_negative: bool) -> bytes<tokens_bytes_max> {
+  var limbs: bytes<tokens_bytes_max> = []
+  loop limb below body_number_words { push limbs catalog_out(0) }
+  var at = start
+  loop digit below source_bytes_max while at < len(cleaned) {
+    let decoded = hex_digit(cleaned[at])
+    if decoded >= radix { return [] }
+    var carry = decoded
+    var next: bytes<tokens_bytes_max> = []
+    loop limb below body_number_words {
+      let value = catalog_word(limbs, limb * word_bytes) * radix + carry
+      push next catalog_out(value % body_limb_radix)
+      carry = value / body_limb_radix
+    }
+    if carry != 0 { return [] }
+    limbs = next
+    at = at + 1
+  }
+  if at != len(cleaned) { return [] }
+  let high = catalog_word(limbs, 3 * word_bytes)
+  var is_minimum = false
+  if high >= body_i128_sign {
+    if high != body_i128_sign { return [] }
+    loop limb below body_number_words - 1 {
+      if catalog_word(limbs, limb * word_bytes) != 0 { return [] }
+    }
+    if not inner_negative { return [] }
+    is_minimum = true
+  }
+  if is_minimum and outer_negative { return catalog_out(1) }
+  var negative = inner_negative != outer_negative
+  var nonzero = false
+  loop limb below body_number_words {
+    if catalog_word(limbs, limb * word_bytes) != 0 { nonzero = true }
+  }
+  if not nonzero { negative = false }
+  var out: bytes<tokens_bytes_max> = []
+  if negative { push out catalog_out(1) } else { push out catalog_out(0) }
+  push out limbs
+  return out
+}
+
+fn body_number(payload: bytes<tokens_bytes_max>) -> bytes<tokens_bytes_max> {
+  if len(payload) == 0 { return [] }
+  var at = 0
+  let outer_negative = payload[0] == '-'
+  if outer_negative { at = 1 }
+  var cleaned: bytes<tokens_bytes_max> = []
+  loop byte below source_bytes_max while at < len(payload) {
+    if payload[at] != '_' { push cleaned payload[at] }
+    at = at + 1
+  }
+  if at != len(payload) { return [] }
+  if len(cleaned) == 0 { return [] }
+  at = 0
+  var radix = decimal_radix
+  if len(cleaned) > 1 {
+    if cleaned[0] == '0' and cleaned[1] == 'x' {
+      radix = hex_radix
+      at = 2
+    }
+  }
+  var inner_negative = false
+  if at < len(cleaned) {
+    if cleaned[at] == '+' or cleaned[at] == '-' {
+      inner_negative = cleaned[at] == '-'
+      at = at + 1
+    }
+  }
+  if at == len(cleaned) { return [] }
+  return body_number_digits(cleaned, at, radix, inner_negative, outer_negative)
+}
+
+fn body_number_u32(payload: bytes<tokens_bytes_max>) -> u64 {
+  let value = body_number(payload)
+  if len(value) != body_number_bytes { return catalog_missing }
+  if catalog_word(value, 0) != 0 { return catalog_missing }
+  loop limb below body_number_words - 1 {
+    if catalog_word(value, (limb + 2) * word_bytes) != 0 { return catalog_missing }
+  }
+  return catalog_word(value, word_bytes)
+}
+
+fn body_number_decimal(value: bytes<tokens_bytes_max>) -> text {
+  var limbs = slice(value, word_bytes, body_number_bytes)
+  var reversed: bytes<tokens_bytes_max> = []
+  var done = false
+  loop digit below body_decimal_digits_max while not done {
+    var divided: list<u64, body_number_words> = []
+    loop limb below body_number_words { push divided 0 }
+    var carry = 0
+    var nonzero = false
+    loop limb below body_number_words {
+      let index = body_number_words - 1 - limb
+      let combined = carry * body_limb_radix + catalog_word(limbs, index * word_bytes)
+      set divided[index] = combined / decimal_radix
+      carry = combined % decimal_radix
+      if divided[index] != 0 { nonzero = true }
+    }
+    push reversed '0' + carry
+    limbs = []
+    loop limb below body_number_words { push limbs catalog_out(divided[limb]) }
+    done = not nonzero
+  }
+  var out: bytes<tokens_bytes_max> = []
+  if catalog_word(value, 0) != 0 { push out '-' }
+  loop digit below body_decimal_digits_max while digit < len(reversed) {
+    push out reversed[len(reversed) - 1 - digit]
+  }
+  return text_of(out)
+}

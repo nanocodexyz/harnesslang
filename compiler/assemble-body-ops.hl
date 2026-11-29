@@ -1,0 +1,232 @@
+harness assemble_body_ops
+
+const body_ops_u32_max: u64 = 4294967295
+const body_ops_u32_modulus: u64 = 4294967296
+const body_ops_u64_max: u64 = 18446744073709551615
+const body_ops_i32_min_magnitude: u64 = 2147483648
+const body_ops_i64_min_magnitude: u64 = 9223372036854775808
+const body_ops_u32_bits: u64 = 32
+const body_ops_offset_prefix_bytes: u64 = 7
+const body_ops_align_prefix_bytes: u64 = 6
+
+fn body_ops_result(next: u64, instruction: bytes<tokens_bytes_max>) -> text {
+  if len(instruction) > tokens_bytes_max - word_bytes { return "body bound: instruction result bytes" }
+  var out: bytes<tokens_bytes_max> = []
+  push out catalog_out(next)
+  push out instruction
+  return "ok " ++ hex_of(out)
+}
+
+fn body_ops_index(tokens: bytes<tokens_bytes_max>, at: u64, record: bytes<tokens_bytes_max>, local: bool) -> text {
+  let line = catalog_word(tokens, at + 1)
+  var what = "global"
+  if local { what = "local" }
+  if tokens[at] != token_atom { return failure(line, "expected a " ++ what) }
+  let payload = catalog_payload(tokens, at)
+  var index = catalog_missing
+  if local { index = catalog_local_index(record, payload) }
+  if index == catalog_missing {
+    if len(body_number(payload)) == word_bytes { return failure(line, "body unsupported: i128 sign inversion") }
+    index = body_number_u32(payload)
+  }
+  if index == catalog_missing { return failure(line, "unknown " ++ what ++ " " ++ text_of(payload)) }
+  return "ok " ++ hex_of(unsigned(index))
+}
+
+fn body_ops_debug_atom(payload: bytes<tokens_bytes_max>) -> text {
+  var out = "\""
+  let digits: bytes<tokens_bytes_max> = bytes_of("0123456789abcdef")
+  loop byte below source_bytes_max while byte < len(payload) {
+    let value = payload[byte]
+    if value >= 128 { return "body unsupported: nonascii unknown function diagnostic" }
+    if value == '\\' { out = out ++ "\\\\" } else {
+      if value == '"' { out = out ++ "\\\"" } else {
+        if value == 0 { out = out ++ "\\0" } else {
+          if value == tab_byte { out = out ++ "\\t" } else {
+            if value == '\n' { out = out ++ "\\n" } else {
+              if value == carriage_return_byte { out = out ++ "\\r" } else {
+                if value < 32 or value == 127 {
+                  out = out ++ "\\u{"
+                  if value >= hex_radix { out = out ++ text_of(slice(digits, value / hex_radix, value / hex_radix + 1)) }
+                  out = out ++ text_of(slice(digits, value % hex_radix, value % hex_radix + 1)) ++ "}"
+                } else { out = out ++ text_of(slice(payload, byte, byte + 1)) }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  return "ok " ++ out ++ "\""
+}
+
+fn body_ops_function(tokens: bytes<tokens_bytes_max>, at: u64, catalog: bytes<tokens_bytes_max>) -> text {
+  let line = catalog_word(tokens, at + 1)
+  if tokens[at] != token_atom { return failure(line, "unknown function None") }
+  let payload = catalog_payload(tokens, at)
+  let index = catalog_index(catalog, payload)
+  if index != catalog_missing {
+    return "ok " ++ hex_of(unsigned(index))
+  }
+  let debug = body_ops_debug_atom(payload)
+  if before(debug, " ") != "ok" { return failure(line, debug) }
+  return failure(line, "unknown function Some(" ++ after(debug, " ") ++ ")")
+}
+
+fn body_ops_constant(tokens: bytes<tokens_bytes_max>, at: u64, opcode: u64, line: u64) -> text {
+  var word = "i64.const"
+  if opcode == assembly_i32_constant { word = "i32.const" }
+  if tokens[at] != token_atom { return failure(line, word ++ " needs a number") }
+  let number = body_number(catalog_payload(tokens, at))
+  if len(number) == 0 { return failure(line, word ++ " needs a number") }
+  if len(number) == word_bytes { return failure(line, "body unsupported: i128 sign inversion") }
+  let negative = catalog_word(number, 0) != 0
+  var value = body_number_low(number)
+  var limit = body_ops_u64_max
+  var ty = "i64"
+  if opcode == assembly_i32_constant {
+    limit = body_ops_u32_max
+    ty = "i32"
+  }
+  if negative {
+    limit = body_ops_i64_min_magnitude
+    if opcode == assembly_i32_constant { limit = body_ops_i32_min_magnitude }
+  }
+  if body_number_high(number) != 0 or value > limit { return failure(line, body_number_decimal(number) ++ " does not fit " ++ ty) }
+  if negative {
+    if value != 0 { value = body_ops_u64_max - value + 1 }
+  }
+  if opcode == assembly_i32_constant { value = widened(value % body_ops_u32_modulus) }
+  return "ok " ++ hex_of(signed(value))
+}
+
+fn body_ops_memory_code(payload: bytes<tokens_bytes_max>) -> u64 {
+  if catalog_is(payload, "i32.load") { return 40 }
+  if catalog_is(payload, "i64.load") { return 41 }
+  if catalog_is(payload, "i32.load8_s") { return 44 }
+  if catalog_is(payload, "i32.load8_u") { return 45 }
+  if catalog_is(payload, "i32.load16_u") { return 47 }
+  if catalog_is(payload, "i64.load8_u") { return 49 }
+  if catalog_is(payload, "i64.load32_u") { return 53 }
+  if catalog_is(payload, "i32.store") { return 54 }
+  if catalog_is(payload, "i64.store") { return 55 }
+  if catalog_is(payload, "i32.store8") { return 58 }
+  if catalog_is(payload, "i32.store16") { return 59 }
+  if catalog_is(payload, "i64.store8") { return 60 }
+  if catalog_is(payload, "i64.store32") { return 62 }
+  return assembly_opcode_invalid
+}
+
+fn body_ops_alignment(opcode: u64) -> u64 {
+  if opcode == 41 or opcode == 55 { return 3 }
+  if opcode == 40 or opcode == 53 or opcode == 54 or opcode == 62 { return 2 }
+  if opcode == 47 or opcode == 59 { return 1 }
+  return 0
+}
+
+fn body_ops_trailing_zeroes(value: u64) -> u64 {
+  var rest = value
+  var zeroes = 0
+  loop bit below body_ops_u32_bits while rest % 2 == 0 {
+    zeroes = zeroes + 1
+    rest = rest / 2
+  }
+  return zeroes
+}
+
+fn body_ops_memarg(tokens: bytes<tokens_bytes_max>, at: u64, end: u64, opcode: u64, line: u64) -> text {
+  var next = at
+  var offset = 0
+  var align = body_ops_alignment(opcode)
+  var done = false
+  loop argument below tokens_bytes_max while next < end and not done {
+    if tokens[next] != token_atom { done = true } else {
+      let payload = catalog_payload(tokens, next)
+      var offset_arg = false
+      var align_arg = false
+      if len(payload) >= body_ops_offset_prefix_bytes { offset_arg = catalog_is(slice(payload, 0, body_ops_offset_prefix_bytes), "offset=") }
+      if len(payload) >= body_ops_align_prefix_bytes { align_arg = catalog_is(slice(payload, 0, body_ops_align_prefix_bytes), "align=") }
+      if offset_arg {
+        let value = slice(payload, body_ops_offset_prefix_bytes, len(payload))
+        if len(body_number(value)) == word_bytes { return failure(line, "body unsupported: i128 sign inversion") }
+        offset = body_number_u32(value)
+        if offset == catalog_missing { return failure(line, "bad offset") }
+      } else {
+        if align_arg {
+          let value = slice(payload, body_ops_align_prefix_bytes, len(payload))
+          if len(body_number(value)) == word_bytes { return failure(line, "body unsupported: i128 sign inversion") }
+          let bytes = body_number_u32(value)
+          if bytes == catalog_missing { return failure(line, "bad align") }
+          align = body_ops_trailing_zeroes(bytes)
+        } else { done = true }
+      }
+      if not done { next = catalog_next(tokens, next) }
+    }
+  }
+  if next < end and not done { return "body bound: memory immediate token visits" }
+  var instruction: bytes<tokens_bytes_max> = []
+  push instruction opcode
+  push instruction unsigned(align)
+  push instruction unsigned(offset)
+  return body_ops_result(next, instruction)
+}
+
+fn body_ops_memory(payload: bytes<tokens_bytes_max>, next: u64) -> text {
+  var instruction: bytes<tokens_bytes_max> = []
+  if catalog_is(payload, "memory.size") { push instruction 63 } else {
+    if catalog_is(payload, "memory.grow") { push instruction 64 } else {
+      push instruction 252
+      if catalog_is(payload, "memory.copy") {
+        push instruction unsigned(10)
+        push instruction 0
+      } else { push instruction unsigned(11) }
+    }
+  }
+  push instruction 0
+  return body_ops_result(next, instruction)
+}
+
+fn body_ops_immediate(tokens: bytes<tokens_bytes_max>, head_at: u64, end: u64, record: bytes<tokens_bytes_max>, catalog: bytes<tokens_bytes_max>, opcode: u64) -> text {
+  let at = catalog_next(tokens, head_at)
+  let line = catalog_word(tokens, head_at + 1)
+  if at >= end { return failure(line, text_of(catalog_payload(tokens, head_at)) ++ " needs an immediate") }
+  var resolved = ""
+  if opcode == assembly_i32_constant or opcode == assembly_i64_constant {
+    resolved = body_ops_constant(tokens, at, opcode, line)
+  } else {
+    if opcode == 16 { resolved = body_ops_function(tokens, at, catalog) } else {
+      resolved = body_ops_index(tokens, at, record, opcode == 32 or opcode == 33 or opcode == 34)
+    }
+  }
+  if before(resolved, " ") != "ok" { return resolved }
+  let immediate: bytes<tokens_bytes_max> = bytes_of_hex(after(resolved, " "))
+  var instruction: bytes<tokens_bytes_max> = []
+  push instruction opcode
+  push instruction immediate
+  return body_ops_result(catalog_next(tokens, at), instruction)
+}
+
+fn body_plain(tokens: bytes<tokens_bytes_max>, head_at: u64, end: u64, record: bytes<tokens_bytes_max>, catalog: bytes<tokens_bytes_max>, labels: bytes<tokens_bytes_max>) -> text {
+  if head_at >= end { return "body invalid: missing instruction" }
+  let line = catalog_word(tokens, head_at + 1)
+  if tokens[head_at] != token_atom { return failure(line, "a folded instruction starts with its name") }
+  let payload = catalog_payload(tokens, head_at)
+  let next = catalog_next(tokens, head_at)
+  if catalog_is(payload, "br") or catalog_is(payload, "br_if") or catalog_is(payload, "br_table") { return body_branch(tokens, head_at, end, labels) }
+  if catalog_is(payload, "memory.size") or catalog_is(payload, "memory.grow") or catalog_is(payload, "memory.copy") or catalog_is(payload, "memory.fill") { return body_ops_memory(payload, next) }
+  let memory_opcode = body_ops_memory_code(payload)
+  if memory_opcode != assembly_opcode_invalid { return body_ops_memarg(tokens, next, end, memory_opcode, line) }
+  var opcode = expr_opcode(payload)
+  if catalog_is(payload, "unreachable") { opcode = 0 }
+  if catalog_is(payload, "return") { opcode = 15 }
+  if catalog_is(payload, "select") { opcode = 27 }
+  if catalog_is(payload, "local.tee") { opcode = 34 }
+  if catalog_is(payload, "global.get") { opcode = 35 }
+  if catalog_is(payload, "global.set") { opcode = 36 }
+  if catalog_is(payload, "call") { opcode = 16 }
+  if opcode == assembly_opcode_invalid { return failure(line, "unknown instruction " ++ text_of(payload)) }
+  if opcode == 16 or opcode == 32 or opcode == 33 or opcode == 34 or opcode == 35 or opcode == 36 or opcode == assembly_i32_constant or opcode == assembly_i64_constant { return body_ops_immediate(tokens, head_at, end, record, catalog, opcode) }
+  var instruction: bytes<tokens_bytes_max> = []
+  push instruction opcode
+  return body_ops_result(next, instruction)
+}

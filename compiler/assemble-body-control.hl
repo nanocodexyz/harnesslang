@@ -1,0 +1,433 @@
+harness assemble_body_control
+
+const body_frame_bytes: u64 = 32
+const body_frames_bytes_max: u64 = 262240
+const body_sequence_task: u64 = 1
+const body_folded_task: u64 = 2
+const body_close_task: u64 = 3
+const body_conditions_task: u64 = 4
+const body_operands_task: u64 = 5
+const body_after_then_task: u64 = 6
+const body_after_else_task: u64 = 7
+const body_labels_keep: u64 = 0
+const body_labels_pop: u64 = 1
+const body_labels_push: u64 = 2
+const body_label_absent: u64 = 4294967295
+
+fn body_expect(condition: bool, value: u64) -> u64 {
+  var divisor = 0
+  if condition { divisor = 1 }
+  return value / divisor
+}
+
+fn body_frame(task: u64, head: u64, end: u64, at: u64, prefix: u64, label: u64, block_code: u64, line: u64) -> bytes<tokens_bytes_max> {
+  var out: bytes<tokens_bytes_max> = []
+  push out catalog_out(task)
+  push out catalog_out(head)
+  push out catalog_out(end)
+  push out catalog_out(at)
+  push out catalog_out(prefix)
+  push out catalog_out(label)
+  push out catalog_out(block_code)
+  push out catalog_out(line)
+  return out
+}
+
+fn body_sequence_frame(at: u64, end: u64) -> bytes<tokens_bytes_max> {
+  return body_frame(body_sequence_task, 0, end, at, 0, body_label_absent, 0, 0)
+}
+
+fn body_change(action: u64, label: u64, frames: bytes<tokens_bytes_max>, instruction: bytes<tokens_bytes_max>) -> text {
+  var out: bytes<tokens_bytes_max> = []
+  push out catalog_out(action)
+  push out catalog_out(label)
+  push out catalog_blob(frames)
+  push out catalog_blob(instruction)
+  return "ok " ++ hex_of(out)
+}
+
+fn body_item_next(tokens: bytes<tokens_bytes_max>, at: u64) -> u64 {
+  if tokens[at] == token_open { return catalog_next(tokens, catalog_end(tokens, at)) }
+  return catalog_next(tokens, at)
+}
+
+fn body_head_is(tokens: bytes<tokens_bytes_max>, at: u64, end: u64, expected: text) -> bool {
+  if at >= end { return false }
+  if tokens[at] != token_open { return false }
+  let head = catalog_next(tokens, at)
+  if head >= catalog_end(tokens, at) { return false }
+  if tokens[head] != token_atom { return false }
+  return catalog_is(catalog_payload(tokens, head), expected)
+}
+
+fn body_block_type(tokens: bytes<tokens_bytes_max>, start: u64, end: u64) -> text {
+  var at = start
+  var label = body_label_absent
+  var block_code = 64
+  if at < end {
+    if tokens[at] == token_atom {
+      if catalog_named(catalog_payload(tokens, at)) {
+        label = at
+        at = catalog_next(tokens, at)
+      }
+    }
+  }
+  if body_head_is(tokens, at, end, "result") {
+    let close = catalog_end(tokens, at)
+    let first = catalog_next(tokens, catalog_next(tokens, at))
+    var valid = false
+    if first < close {
+      if tokens[first] == token_atom {
+        block_code = catalog_type(catalog_payload(tokens, first))
+        if block_code != 0 { valid = catalog_next(tokens, first) == close }
+      }
+    }
+    if not valid { return failure(catalog_word(tokens, at + 1), "a block has one result type") }
+    at = catalog_next(tokens, close)
+  }
+  var out: bytes<tokens_bytes_max> = []
+  push out catalog_out(at)
+  push out catalog_out(label)
+  push out catalog_out(block_code)
+  return "ok " ++ hex_of(out)
+}
+
+fn body_label_count(labels: bytes<tokens_bytes_max>) -> u64 {
+  var at = len(labels)
+  var count = 0
+  loop label below tokens_bytes_max while at > 0 {
+    let width = catalog_word(labels, body_expect(at >= word_bytes, at) - word_bytes)
+    at = body_expect(width <= at, at) - body_expect(width >= 2 * word_bytes, width)
+    count = count + 1
+  }
+  return body_expect(at == 0, count)
+}
+
+fn body_label(tokens: bytes<tokens_bytes_max>, at: u64, labels: bytes<tokens_bytes_max>) -> text {
+  let line = catalog_word(tokens, at + 1)
+  if tokens[at] != token_atom { return failure(line, "expected a label") }
+  let name = catalog_payload(tokens, at)
+  var cursor = len(labels)
+  var depth = 0
+  var found = catalog_missing
+  loop label below tokens_bytes_max while cursor > 0 and found == catalog_missing {
+    let width = catalog_word(labels, body_expect(cursor >= word_bytes, cursor) - word_bytes)
+    let start = body_expect(width <= cursor, cursor) - body_expect(width >= 2 * word_bytes, width)
+    let stored = slice(labels, start + word_bytes, cursor - word_bytes)
+    if catalog_equal(name, stored) { found = depth }
+    cursor = start
+    depth = depth + 1
+  }
+  let remaining = body_expect(cursor == 0 or found != catalog_missing, cursor)
+  if remaining == 0 and found == catalog_missing {
+    if len(body_number(name)) == word_bytes { return failure(line, "body unsupported: i128 sign inversion") }
+    let number = body_number_u32(name)
+    if number != catalog_missing {
+      if number < body_label_count(labels) { found = number }
+    }
+  }
+  if found == catalog_missing { return failure(line, "unknown label " ++ text_of(name)) }
+  return "ok " ++ hex_of(catalog_out(found))
+}
+
+fn body_branch(tokens: bytes<tokens_bytes_max>, head_at: u64, end: u64, labels: bytes<tokens_bytes_max>) -> text {
+  let word = catalog_payload(tokens, head_at)
+  let line = catalog_word(tokens, head_at + 1)
+  var at = catalog_next(tokens, head_at)
+  var out: bytes<tokens_bytes_max> = []
+  if not catalog_is(word, "br_table") {
+    if at >= end { return failure(line, text_of(word) ++ " needs an immediate") }
+    let resolved = body_label(tokens, at, labels)
+    if before(resolved, " ") != "ok" { return resolved }
+    let value: bytes<tokens_bytes_max> = bytes_of_hex(after(resolved, " "))
+    push out catalog_out(body_item_next(tokens, at))
+    if catalog_is(word, "br") { push out 12 } else { push out 13 }
+    push out unsigned(catalog_word(value, 0))
+    return "ok " ++ hex_of(out)
+  }
+  var depths: bytes<tokens_bytes_max> = []
+  var done = false
+  loop branch_entry below tokens_bytes_max while at < end and not done {
+    if tokens[at] != token_atom { done = true } else {
+      let payload = catalog_payload(tokens, at)
+      let candidate = catalog_named(payload) or len(body_number(payload)) != 0
+      if not candidate { done = true } else {
+        let resolved = body_label(tokens, at, labels)
+        if before(resolved, " ") != "ok" { return resolved }
+        if word_bytes > tokens_bytes_max - len(depths) { return "body bound: branch depths" }
+        push depths bytes_of_hex(after(resolved, " "))
+        at = catalog_next(tokens, at)
+      }
+    }
+  }
+  if at < end and not done { return "body bound: branch label visits" }
+  if len(depths) == 0 { return failure(line, "br_table needs a default label") }
+  push out catalog_out(at)
+  push out 14
+  let count = len(depths) / word_bytes - 1
+  push out unsigned(count)
+  loop depth below tokens_bytes_max while depth <= count {
+    let encoded = unsigned(catalog_word(depths, depth * word_bytes))
+    if len(encoded) > tokens_bytes_max - len(out) { return "body bound: branch bytes" }
+    push out encoded
+  }
+  return "ok " ++ hex_of(out)
+}
+
+fn body_instruction_line(tokens: bytes<tokens_bytes_max>, at: u64, line: u64) -> bytes<tokens_bytes_max> {
+  if catalog_word(tokens, at + 1) == line { return tokens }
+  var out = tokens
+  let encoded = catalog_out(line)
+  loop byte below word_bytes { set out[at + 1 + byte] = encoded[byte] }
+  return out
+}
+
+fn body_flat_instruction(tokens: bytes<tokens_bytes_max>, head: u64, end: u64, line: u64, record: bytes<tokens_bytes_max>, catalog: bytes<tokens_bytes_max>, labels: bytes<tokens_bytes_max>) -> text {
+  let word = catalog_payload(tokens, head)
+  var next = catalog_next(tokens, head)
+  var action = body_labels_keep
+  var label = body_label_absent
+  var instruction: bytes<tokens_bytes_max> = []
+  if catalog_is(word, "block") or catalog_is(word, "loop") or catalog_is(word, "if") {
+    let parsed = body_block_type(tokens, next, end)
+    if before(parsed, " ") != "ok" { return parsed }
+    let value: bytes<tokens_bytes_max> = bytes_of_hex(after(parsed, " "))
+    next = catalog_word(value, 0)
+    label = catalog_word(value, word_bytes)
+    action = body_labels_push
+    var opcode = 4
+    if catalog_is(word, "block") { opcode = 2 }
+    if catalog_is(word, "loop") { opcode = 3 }
+    push instruction opcode
+    push instruction catalog_word(value, 2 * word_bytes)
+  } else {
+    if catalog_is(word, "else") { push instruction 5 } else {
+      if catalog_is(word, "end") {
+        if len(labels) == 0 { return failure(line, "end without a block") }
+        action = body_labels_pop
+        push instruction 11
+      } else {
+        let emitted = body_plain(body_instruction_line(tokens, head, line), head, end, record, catalog, labels)
+        if before(emitted, " ") != "ok" { return emitted }
+        let value: bytes<tokens_bytes_max> = bytes_of_hex(after(emitted, " "))
+        next = catalog_word(value, 0)
+        instruction = slice(value, word_bytes, len(value))
+      }
+    }
+  }
+  var out: bytes<tokens_bytes_max> = []
+  push out catalog_out(next)
+  push out catalog_out(action)
+  push out catalog_out(label)
+  push out instruction
+  return "ok " ++ hex_of(out)
+}
+
+fn body_sequence_step(tokens: bytes<tokens_bytes_max>, frame: bytes<tokens_bytes_max>, record: bytes<tokens_bytes_max>, catalog: bytes<tokens_bytes_max>, labels: bytes<tokens_bytes_max>) -> text {
+  let at = catalog_word(frame, 3 * word_bytes)
+  let end = catalog_word(frame, 2 * word_bytes)
+  var frames: bytes<tokens_bytes_max> = []
+  var instruction: bytes<tokens_bytes_max> = []
+  if at == end { return body_change(body_labels_keep, body_label_absent, frames, instruction) }
+  let checked = body_expect(at < end, at)
+  let line = catalog_word(tokens, checked + 1)
+  if tokens[checked] == token_text { return failure(line, "a string is not an instruction") }
+  if tokens[checked] == token_open {
+    let close = catalog_end(tokens, checked)
+    let next = body_expect(catalog_next(tokens, close) <= end, catalog_next(tokens, close))
+    push frames body_sequence_frame(next, end)
+    push frames body_frame(body_folded_task, checked, close, 0, 0, body_label_absent, 0, line)
+    return body_change(body_labels_keep, body_label_absent, frames, instruction)
+  }
+  let atom = body_expect(tokens[checked] == token_atom, checked)
+  let emitted = body_flat_instruction(tokens, atom, end, line, record, catalog, labels)
+  if before(emitted, " ") != "ok" { return emitted }
+  let value: bytes<tokens_bytes_max> = bytes_of_hex(after(emitted, " "))
+  let next = catalog_word(value, 0)
+  let progress = body_expect(next > atom, next)
+  push frames body_sequence_frame(body_expect(progress <= end, progress), end)
+  instruction = slice(value, 3 * word_bytes, len(value))
+  return body_change(catalog_word(value, word_bytes), catalog_word(value, 2 * word_bytes), frames, instruction)
+}
+
+fn body_folded_step(tokens: bytes<tokens_bytes_max>, frame: bytes<tokens_bytes_max>) -> text {
+  let opened = catalog_word(frame, word_bytes)
+  let end = catalog_word(frame, 2 * word_bytes)
+  let line = catalog_word(frame, 7 * word_bytes)
+  let head = catalog_next(tokens, opened)
+  if head >= end { return failure(line, "a folded instruction starts with its name") }
+  if tokens[head] != token_atom { return failure(line, "a folded instruction starts with its name") }
+  let word = catalog_payload(tokens, head)
+  var at = catalog_next(tokens, head)
+  var frames: bytes<tokens_bytes_max> = []
+  var instruction: bytes<tokens_bytes_max> = []
+  if catalog_is(word, "then") or catalog_is(word, "else") { return failure(line, text_of(word) ++ " outside an if") }
+  if catalog_is(word, "block") or catalog_is(word, "loop") or catalog_is(word, "if") {
+    let parsed = body_block_type(tokens, at, end)
+    if before(parsed, " ") != "ok" { return parsed }
+    let value: bytes<tokens_bytes_max> = bytes_of_hex(after(parsed, " "))
+    at = catalog_word(value, 0)
+    let label = catalog_word(value, word_bytes)
+    let block_code = catalog_word(value, 2 * word_bytes)
+    if catalog_is(word, "if") {
+      push frames body_frame(body_conditions_task, head, end, at, 0, label, block_code, line)
+      return body_change(body_labels_keep, body_label_absent, frames, instruction)
+    }
+    if catalog_is(word, "block") { push instruction 2 } else { push instruction 3 }
+    push instruction block_code
+    push frames body_frame(body_close_task, 0, 0, 0, 0, body_label_absent, 0, 0)
+    push frames body_sequence_frame(at, end)
+    return body_change(body_labels_push, label, frames, instruction)
+  }
+  var scanning = true
+  loop immediate below tokens_bytes_max while at < end and scanning {
+    if tokens[at] == token_open { scanning = false } else { at = catalog_next(tokens, at) }
+  }
+  push frames body_frame(body_operands_task, head, end, at, at, body_label_absent, 0, line)
+  return body_change(body_labels_keep, body_label_absent, frames, instruction)
+}
+
+fn body_operands_step(tokens: bytes<tokens_bytes_max>, frame: bytes<tokens_bytes_max>, record: bytes<tokens_bytes_max>, catalog: bytes<tokens_bytes_max>, labels: bytes<tokens_bytes_max>) -> text {
+  let head = catalog_word(frame, word_bytes)
+  let end = catalog_word(frame, 2 * word_bytes)
+  let at = catalog_word(frame, 3 * word_bytes)
+  let prefix = catalog_word(frame, 4 * word_bytes)
+  let line = catalog_word(frame, 7 * word_bytes)
+  var frames: bytes<tokens_bytes_max> = []
+  var instruction: bytes<tokens_bytes_max> = []
+  if at < end {
+    if tokens[at] != token_open { return failure(catalog_word(tokens, at + 1), "an operand after an immediate is folded") }
+    let close = catalog_end(tokens, at)
+    push frames body_frame(body_operands_task, head, end, catalog_next(tokens, close), prefix, body_label_absent, 0, line)
+    push frames body_frame(body_folded_task, at, close, 0, 0, body_label_absent, 0, catalog_word(tokens, at + 1))
+    return body_change(body_labels_keep, body_label_absent, frames, instruction)
+  }
+  let emitted = body_flat_instruction(tokens, head, prefix, line, record, catalog, labels)
+  if before(emitted, " ") != "ok" { return emitted }
+  let value: bytes<tokens_bytes_max> = bytes_of_hex(after(emitted, " "))
+  if catalog_word(value, 0) != prefix { return failure(line, text_of(catalog_payload(tokens, head)) ++ " has extra immediates") }
+  instruction = slice(value, 3 * word_bytes, len(value))
+  return body_change(catalog_word(value, word_bytes), catalog_word(value, 2 * word_bytes), frames, instruction)
+}
+
+fn body_conditions_step(tokens: bytes<tokens_bytes_max>, frame: bytes<tokens_bytes_max>) -> text {
+  let head = catalog_word(frame, word_bytes)
+  let end = catalog_word(frame, 2 * word_bytes)
+  let at = catalog_word(frame, 3 * word_bytes)
+  let label = catalog_word(frame, 5 * word_bytes)
+  let block_code = catalog_word(frame, 6 * word_bytes)
+  let line = catalog_word(frame, 7 * word_bytes)
+  var frames: bytes<tokens_bytes_max> = []
+  var instruction: bytes<tokens_bytes_max> = []
+  if at == end { return failure(line, "an if needs (then ...)") }
+  let checked = body_expect(at < end, at)
+  if tokens[checked] != token_open { return failure(line, "an if's condition is folded") }
+  let close = catalog_end(tokens, checked)
+  if body_head_is(tokens, checked, end, "then") {
+    push frames body_frame(body_after_then_task, head, end, catalog_next(tokens, close), 0, body_label_absent, 0, line)
+    push frames body_sequence_frame(catalog_next(tokens, catalog_next(tokens, checked)), close)
+    push instruction 4
+    push instruction block_code
+    return body_change(body_labels_push, label, frames, instruction)
+  }
+  push frames body_frame(body_conditions_task, head, end, catalog_next(tokens, close), 0, label, block_code, line)
+  push frames body_frame(body_folded_task, checked, close, 0, 0, body_label_absent, 0, catalog_word(tokens, checked + 1))
+  return body_change(body_labels_keep, body_label_absent, frames, instruction)
+}
+
+fn body_after_arm_step(tokens: bytes<tokens_bytes_max>, frame: bytes<tokens_bytes_max>) -> text {
+  let task = catalog_word(frame, 0)
+  let end = catalog_word(frame, 2 * word_bytes)
+  let at = catalog_word(frame, 3 * word_bytes)
+  let line = catalog_word(frame, 7 * word_bytes)
+  var frames: bytes<tokens_bytes_max> = []
+  var instruction: bytes<tokens_bytes_max> = []
+  if task == body_after_then_task {
+    if at < end {
+      if tokens[at] == token_open {
+        if not body_head_is(tokens, at, end, "else") { return failure(line, "an if's second arm is (else ...)") }
+        let close = catalog_end(tokens, at)
+        push frames body_frame(body_after_else_task, 0, end, catalog_next(tokens, close), 0, body_label_absent, 0, line)
+        push frames body_sequence_frame(catalog_next(tokens, catalog_next(tokens, at)), close)
+        push instruction 5
+        return body_change(body_labels_keep, body_label_absent, frames, instruction)
+      }
+      if body_item_next(tokens, at) < end { return failure(line, "an if has at most then and else") }
+    }
+  } else {
+    let checked = body_expect(task == body_after_else_task, at)
+    if checked < end { return failure(line, "an if has at most then and else") }
+  }
+  push instruction 11
+  return body_change(body_labels_pop, body_label_absent, frames, instruction)
+}
+
+fn body_step(tokens: bytes<tokens_bytes_max>, frame: bytes<tokens_bytes_max>, record: bytes<tokens_bytes_max>, catalog: bytes<tokens_bytes_max>, labels: bytes<tokens_bytes_max>) -> text {
+  let task = catalog_word(frame, 0)
+  if task == body_sequence_task { return body_sequence_step(tokens, frame, record, catalog, labels) }
+  if task == body_folded_task { return body_folded_step(tokens, frame) }
+  if task == body_operands_task { return body_operands_step(tokens, frame, record, catalog, labels) }
+  if task == body_conditions_task { return body_conditions_step(tokens, frame) }
+  if task == body_after_then_task or task == body_after_else_task { return body_after_arm_step(tokens, frame) }
+  let checked = body_expect(task == body_close_task, task)
+  var frames: bytes<tokens_bytes_max> = []
+  var instruction: bytes<tokens_bytes_max> = []
+  push instruction body_expect(checked == body_close_task, 11)
+  return body_change(body_labels_pop, body_label_absent, frames, instruction)
+}
+
+fn body_labels_apply(tokens: bytes<tokens_bytes_max>, labels: bytes<tokens_bytes_max>, action: u64, label: u64) -> text {
+  if action == body_labels_keep { return "ok " ++ hex_of(labels) }
+  if action == body_labels_pop {
+    if len(labels) == 0 { return "ok " }
+    let width = catalog_word(labels, body_expect(len(labels) >= word_bytes, len(labels)) - word_bytes)
+    let end = body_expect(width <= len(labels), len(labels)) - width
+    return "ok " ++ hex_of(slice(labels, 0, end))
+  }
+  let checked = body_expect(action == body_labels_push, label)
+  var name: bytes<tokens_bytes_max> = []
+  if checked != body_label_absent {
+    name = catalog_payload(tokens, checked)
+    let valid = body_expect(catalog_named(name), checked)
+    name = catalog_payload(tokens, valid)
+  }
+  if len(name) + 2 * word_bytes > tokens_bytes_max - len(labels) { return "body bound: label bytes" }
+  var out = labels
+  push out catalog_blob(name)
+  push out catalog_out(len(name) + 2 * word_bytes)
+  return "ok " ++ hex_of(out)
+}
+
+fn body_run(tokens: bytes<tokens_bytes_max>, record: bytes<tokens_bytes_max>, catalog: bytes<tokens_bytes_max>) -> text {
+  let fields = catalog_skip(record, 0)
+  let start = catalog_word(record, fields + 2 * word_bytes)
+  let end = catalog_word(record, fields + 3 * word_bytes)
+  let capacity = body_expect(body_frames_bytes_max == (2 * nesting_max + 3) * body_frame_bytes, body_frames_bytes_max)
+  var frames: bytes<tokens_bytes_max> = []
+  push frames body_sequence_frame(start, end)
+  var labels: bytes<tokens_bytes_max> = []
+  var out: bytes<tokens_bytes_max> = []
+  loop visit below tokens_bytes_max while len(frames) > 0 {
+    let size = body_expect(len(frames) % body_frame_bytes == 0, len(frames))
+    let frame = slice(frames, size - body_frame_bytes, size)
+    frames = slice(frames, 0, size - body_frame_bytes)
+    let result = body_step(tokens, frame, record, catalog, labels)
+    if before(result, " ") != "ok" { return result }
+    let value: bytes<tokens_bytes_max> = bytes_of_hex(after(result, " "))
+    let frames_start = 3 * word_bytes
+    let frames_end = catalog_skip(value, 2 * word_bytes)
+    let output_start = frames_end + word_bytes
+    let output_end = catalog_skip(value, frames_end)
+    let checked_end = body_expect(output_end == len(value), output_end)
+    if frames_end - frames_start > capacity - len(frames) { return "body bound: continuation frames" }
+    if checked_end - output_start > flat_bytes_max - len(out) { return "body bound: instruction bytes" }
+    push frames slice(value, frames_start, frames_end)
+    push out slice(value, output_start, checked_end)
+    let changed = body_labels_apply(tokens, labels, catalog_word(value, 0), catalog_word(value, word_bytes))
+    if before(changed, " ") != "ok" { return changed }
+    labels = bytes_of_hex(after(changed, " "))
+  }
+  if len(frames) != 0 { return "body bound: instruction visits" }
+  if len(labels) != 0 { return failure(body_function_line(tokens, record), "a block is not ended") }
+  return "ok " ++ hex_of(out)
+}
