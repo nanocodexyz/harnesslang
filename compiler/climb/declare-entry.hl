@@ -1,0 +1,66 @@
+fn dc_finish(tokens: bytes<pg_tokens_bytes_max>, generated: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, declared: bytes<pg_output_bytes_max>, first: u64) -> text {
+  let original_offsets = ex_token_offsets(tokens)
+  let generated_offsets = ex_token_offsets(generated)
+  let base = len(original_offsets) / pg_word_bytes
+  let position = pg_at(tokens, original_offsets, first)
+  match dc_tokens(tokens, generated, position) {
+    dc_failed(message) => { return message }
+    dc_passed(encoded_tokens) => {
+      let merged_tokens: bytes<pg_tokens_bytes_max> = bytes_of_hex(encoded_tokens)
+      let merged_offsets = ex_token_offsets(merged_tokens)
+      match dc_references(merged_tokens, merged_offsets, generated_offsets, declared, base, first) {
+        dc_failed(error) => { return error }
+        dc_passed(encoded_events) => {
+          let generated_events: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_events)
+          match dc_merge(events, generated_events, first) {
+            dc_failed(error_2) => { return error_2 }
+            dc_passed(merged_events) => { return "some " ++ encoded_tokens ++ " " ++ merged_events }
+          }
+        }
+      }
+    }
+  }
+}
+
+fn dc_generated(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, found: bytes<pg_output_bytes_max>) -> text {
+  match dc_generate(tokens, offsets, events, found) {
+    dc_failed(message) => { return message }
+    dc_passed(source) => {
+      let lexed = lx_tokenize(source)
+      let valid_lex = ex_expect(before(lexed, " ") == "ok", len(lexed))
+      let parsed = pg_parse(lexed)
+      let valid_parse = ex_expect(before(parsed, " ") == "ok", valid_lex)
+      let generated: bytes<pg_tokens_bytes_max> = bytes_of_hex(after(lexed, " "))
+      let declared: bytes<pg_output_bytes_max> = bytes_of_hex(after(parsed, " "))
+      let first_event = dc_word(found, 0)
+      let first = dc_second(events, first_event)
+      return dc_finish(tokens, generated, events, declared, first)
+    }
+  }
+}
+
+fn dc_declare(input: text) -> text {
+  let limits = dc_limits()
+  if len(input) > dc_source_bytes_max { return "bound dc_source_bytes_max" }
+  if lx_source_size(input) > dc_source_bytes_max { return "bound dc_source_bytes_max" }
+  let lexed = lx_tokenize(input)
+  if before(lexed, " ") != "ok" { return lexed }
+  let parsed = pg_parse(lexed)
+  if before(parsed, " ") != "ok" { return parsed }
+  let tokens: bytes<pg_tokens_bytes_max> = bytes_of_hex(after(lexed, " "))
+  let offsets = ex_token_offsets(tokens)
+  let events: bytes<pg_output_bytes_max> = bytes_of_hex(after(parsed, " "))
+  match dc_collect(tokens, offsets, events) {
+    dc_failed(message) => { return message }
+    dc_passed(encoded) => {
+      let found: bytes<pg_output_bytes_max> = bytes_of_hex(encoded)
+      if len(found) == 0 { return "none" }
+      return dc_generated(tokens, offsets, events, found)
+    }
+  }
+}
+
+fn dc_result_hex(result: text) -> text {
+  let encoded: bytes<dc_result_bytes_max> = bytes_of(result)
+  return hex_of(encoded)
+}

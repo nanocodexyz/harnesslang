@@ -1,0 +1,121 @@
+fn dc_merge_items(events: bytes<pg_output_bytes_max>) -> u64 {
+  let root = ex_expect(dc_tag(events, 0) == 1, dc_first(events, 0))
+  let named = ex_expect(root == 1, dc_next(events, 0))
+  let vector = ex_expect(dc_tag(events, named) == 3, dc_next(events, named))
+  let first = ex_expect(dc_tag(events, vector) == 5, dc_next(events, vector))
+  return first
+}
+
+fn dc_merge_hidden(events: bytes<pg_output_bytes_max>) -> u64 {
+  var cursor = dc_merge_items(events)
+  var state = pg_absent
+  loop item below pg_tokens_max while dc_tag(events, cursor) != 6 {
+    let kind = ex_expect(dc_tag(events, cursor) == 1, dc_first(events, cursor))
+    let valid = ex_expect(kind == 11 or kind == 12 or kind == 18, kind)
+    if valid == 18 {
+      let unique = ex_expect(state == pg_absent, cursor)
+      state = unique
+    }
+    cursor = dc_skip(events, cursor)
+  }
+  let ended = ex_expect(dc_tag(events, cursor) == 6, state)
+  return ex_expect(ended != pg_absent, ended)
+}
+
+fn dc_merge_prefix(original: bytes<pg_output_bytes_max>, generated: bytes<pg_output_bytes_max>) -> dc_result {
+  let first = dc_merge_items(original)
+  var out: bytes<pg_output_bytes_max> = slice(original, 0, first)
+  var cursor = dc_merge_items(generated)
+  loop item below pg_tokens_max while dc_tag(generated, cursor) != 6 {
+    let next = dc_skip(generated, cursor)
+    if dc_first(generated, cursor) != 18 {
+      let size = ex_expect(next >= cursor, next - cursor)
+      if size > pg_output_bytes_max - len(out) { return dc_failed("bound pg_output_bytes_max") }
+      push out slice(generated, cursor, next)
+    }
+    cursor = next
+  }
+  let ended = ex_expect(dc_tag(generated, cursor) == 6, cursor)
+  return dc_passed(hex_of(out))
+}
+
+fn dc_merge_state(original: bytes<pg_output_bytes_max>, at: u64, generated: bytes<pg_output_bytes_max>, hidden: u64) -> dc_result {
+  let vector = dc_field(original, at, 0)
+  let generated_vector = dc_field(generated, hidden, 0)
+  let checked = ex_expect(dc_tag(original, vector) == 5, vector)
+  let generated_checked = ex_expect(dc_tag(generated, generated_vector) == 5, generated_vector)
+  let vector_after = dc_skip(original, checked)
+  let generated_after = dc_skip(generated, generated_checked)
+  let vector_end = ex_expect(vector_after >= pg_event_bytes, vector_after) - pg_event_bytes
+  let generated_end = ex_expect(generated_after >= pg_event_bytes, generated_after) - pg_event_bytes
+  let generated_start = dc_next(generated, generated_checked)
+  let next = dc_skip(original, at)
+  var out: bytes<pg_output_bytes_max> = slice(original, at, vector_end)
+  let size = ex_expect(generated_end >= generated_start, generated_end - generated_start)
+  if size > pg_output_bytes_max - len(out) { return dc_failed("bound pg_output_bytes_max") }
+  push out slice(generated, generated_start, generated_end)
+  let tail = ex_expect(next >= vector_end, next - vector_end)
+  if tail > pg_output_bytes_max - len(out) { return dc_failed("bound pg_output_bytes_max") }
+  push out slice(original, vector_end, next)
+  return dc_passed(hex_of(out))
+}
+
+fn dc_merge_new_state(generated: bytes<pg_output_bytes_max>, hidden: u64, first_climb_token: u64) -> dc_result {
+  let checked = ex_expect(first_climb_token < pg_tokens_max, first_climb_token)
+  var out: bytes<pg_output_bytes_max> = []
+  let begin = pg_begin(18, checked)
+  if len(begin) > pg_output_bytes_max - len(out) { return dc_failed("bound pg_output_bytes_max") }
+  push out begin
+  let start = dc_next(generated, hidden)
+  let next = dc_skip(generated, hidden)
+  let size = ex_expect(next >= start, next - start)
+  if size > pg_output_bytes_max - len(out) { return dc_failed("bound pg_output_bytes_max") }
+  push out slice(generated, start, next)
+  return dc_passed(hex_of(out))
+}
+
+fn dc_merge(original: bytes<pg_output_bytes_max>, generated: bytes<pg_output_bytes_max>, first_climb_token: u64) -> dc_result {
+  let hidden = dc_merge_hidden(generated)
+  var out: bytes<pg_output_bytes_max> = []
+  match dc_merge_prefix(original, generated) {
+    dc_failed(message) => { return dc_failed(message) }
+    dc_passed(encoded) => { out = bytes_of_hex(encoded) }
+  }
+  var merged = false
+  var cursor = dc_merge_items(original)
+  loop item below pg_tokens_max while dc_tag(original, cursor) != 6 {
+    let next = dc_skip(original, cursor)
+    let kind = ex_expect(dc_tag(original, cursor) == 1, dc_first(original, cursor))
+    if kind == 18 and not merged {
+      match dc_merge_state(original, cursor, generated, hidden) {
+        dc_failed(message_2) => { return dc_failed(message_2) }
+        dc_passed(encoded_2) => {
+          let state: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_2)
+          if len(state) > pg_output_bytes_max - len(out) { return dc_failed("bound pg_output_bytes_max") }
+          push out state
+        }
+      }
+      merged = true
+    } else {
+      let size = ex_expect(next >= cursor, next - cursor)
+      if size > pg_output_bytes_max - len(out) { return dc_failed("bound pg_output_bytes_max") }
+      push out slice(original, cursor, next)
+    }
+    cursor = next
+  }
+  let ended = ex_expect(dc_tag(original, cursor) == 6, cursor)
+  if not merged {
+    match dc_merge_new_state(generated, hidden, first_climb_token) {
+      dc_failed(message_3) => { return dc_failed(message_3) }
+      dc_passed(encoded_3) => {
+        let state_2: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_3)
+        if len(state_2) > pg_output_bytes_max - len(out) { return dc_failed("bound pg_output_bytes_max") }
+        push out state_2
+      }
+    }
+  }
+  let tail = ex_expect(len(original) >= ended, len(original) - ended)
+  if tail > pg_output_bytes_max - len(out) { return dc_failed("bound pg_output_bytes_max") }
+  push out slice(original, ended, len(original))
+  return dc_passed(hex_of(out))
+}

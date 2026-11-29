@@ -1,0 +1,103 @@
+const dc_static_fields_max: u64 = 26
+
+fn dc_generate_append(current: text, piece: text) -> dc_result {
+  let out: bytes<pg_output_bytes_max> = bytes_of(current)
+  let raw: bytes<pg_output_bytes_max> = bytes_of(piece)
+  let checked = ex_expect(len(out) <= dc_source_bytes_max, len(out))
+  if len(raw) > dc_source_bytes_max - checked { return dc_failed("bound dc_generated_source_bytes_max") }
+  return dc_passed(current ++ piece)
+}
+
+fn dc_generate_static_fields(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, climb: u64) -> list<text, dc_static_fields_max> {
+  var fields: list<text, dc_static_fields_max> = []
+  push fields "evaluated: u64"
+  push fields "pair: u64"
+  push fields "wins: u64"
+  push fields "pairs: u64"
+  push fields "gate_failures: u64"
+  if dc_first(events, dc_field(events, climb, 8)) == 1 {
+    push fields "spent: u64"
+    push fields "propose_spent: u64"
+    push fields "trial_spent: u64"
+    push fields "cost: u64"
+  }
+  if dc_first(events, dc_field(events, climb, 10)) == 1 { push fields "streak: u64" }
+  if dc_first(events, dc_field(events, climb, 9)) == 1 { push fields "started: u64" }
+  if dc_first(events, dc_field(events, climb, 13)) == 127 {
+    push fields "base_best: u64"
+    push fields "cand_best: u64"
+  }
+  push fields "running: bool"
+  push fields "breach: bool"
+  push fields "scored: bool"
+  push fields "ok: bool"
+  push fields "kept: bool"
+  push fields "gated: bool"
+  push fields "accepted: bool"
+  push fields "breach_reason: text"
+  push fields "reason: text"
+  push fields "gate_reason: text"
+  push fields "verdict: verdict"
+  if dc_first(events, dc_field(events, climb, 4)) == 0 { push fields "end: climb_end" }
+  var candidates = "_climb_one"
+  let option = dc_field(events, climb, 6)
+  if dc_first(events, option) == 1 {
+    candidates = pg_name_text(tokens, offsets, dc_first(events, dc_next(events, option)))
+  }
+  push fields "proposals: list<cycle, " ++ candidates ++ ">"
+  return fields
+}
+
+fn dc_generate_metrics(events: bytes<pg_output_bytes_max>, climb: u64, prefix: text, initial: text) -> dc_result {
+  let vector = dc_field(events, climb, 11)
+  let checked = ex_expect(dc_tag(events, vector) == 5, vector)
+  var cursor = dc_next(events, checked)
+  var out = initial
+  var index = 0
+  loop metric below pg_tokens_max while dc_tag(events, cursor) != 6 {
+    let line = ex_decimal(index) ++ ": u64\n"
+    let piece = "  " ++ prefix ++ "value_" ++ line ++ "  " ++ prefix ++ "base_" ++ line ++ "  " ++ prefix ++ "cand_" ++ line
+    match dc_generate_append(out, piece) {
+      dc_failed(message) => { return dc_failed(message) }
+      dc_passed(next) => { out = next }
+    }
+    cursor = dc_skip(events, cursor)
+    index = index + 1
+  }
+  if dc_tag(events, cursor) != 6 { return dc_failed("bound pg_tokens_max") }
+  return dc_passed(out)
+}
+
+fn dc_generate_climb(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, climb: u64, initial: text) -> dc_result {
+  let checked = ex_expect(dc_tag(events, climb) == 1, climb)
+  let kind = ex_expect(dc_first(events, checked) == 117, checked)
+  let name = pg_name_text(tokens, offsets, dc_first(events, dc_field(events, kind, 0)))
+  let prefix = "_climb_" ++ name ++ "_"
+  let fields = dc_generate_static_fields(tokens, offsets, events, climb)
+  var out = initial
+  loop field below dc_static_fields_max while field < len(fields) {
+    match dc_generate_append(out, "  " ++ prefix ++ fields[field] ++ "\n") {
+      dc_failed(message) => { return dc_failed(message) }
+      dc_passed(next) => { out = next }
+    }
+  }
+  return dc_generate_metrics(events, climb, prefix, out)
+}
+
+fn dc_generate(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, found: bytes<pg_output_bytes_max>) -> dc_result {
+  let checked = ex_expect(len(found) % pg_word_bytes == 0, len(found) / pg_word_bytes)
+  let count = ex_expect(checked <= pg_tokens_max, checked)
+  let header = "harness _climb_\nconst _climb_one: u64 = 1\nconst _climb_two: u64 = 2\ntype verdict = \"failed\" | \"kept\" | \"worse\" | \"gated\" | \"regressed\" | \"cancelled\"\ntype climb_end = \"running\" | \"cycles\" | \"budget\" | \"wall\" | \"failures\" | \"breach\" | \"cancelled\" | \"full\"\ntype cycle = cycle(u64, u64, text, text, text, u64, u64, u64, u64, u64, u64, verdict, text, u64)\nstate {\n"
+  var out = ""
+  match dc_generate_append(out, header) {
+    dc_failed(message) => { return dc_failed(message) }
+    dc_passed(next) => { out = next }
+  }
+  loop climb below pg_tokens_max while climb < count {
+    match dc_generate_climb(tokens, offsets, events, dc_word(found, climb * pg_word_bytes), out) {
+      dc_failed(message) => { return dc_failed(message) }
+      dc_passed(next_2) => { out = next_2 }
+    }
+  }
+  return dc_generate_append(out, "}\n")
+}

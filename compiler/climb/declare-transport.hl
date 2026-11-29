@@ -1,0 +1,96 @@
+fn dc_token_match(tokens: bytes<pg_tokens_bytes_max>, left: u64, right: u64) -> bool {
+  if tokens[left] != tokens[right] { return false }
+  if ex_word(tokens, left + 1) != ex_word(tokens, right + 1) { return false }
+  if ex_word(tokens, left + 5) != ex_word(tokens, right + 5) { return false }
+  let size = ex_word(tokens, left + 9)
+  if size != ex_word(tokens, right + 9) { return false }
+  var same = true
+  loop byte below ex_source_bytes_max while byte < size and same {
+    if tokens[left + pg_record_header_bytes + byte] != tokens[right + pg_record_header_bytes + byte] { same = false }
+  }
+  return same
+}
+
+fn dc_canonical_name(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, reference: u64) -> u64 {
+  let wanted = pg_at(tokens, offsets, reference)
+  loop token below pg_tokens_max while token <= reference {
+    if dc_token_match(tokens, pg_at(tokens, offsets, token), wanted) { return token }
+  }
+  return ex_expect(false, reference)
+}
+
+fn dc_tokens(original: bytes<pg_tokens_bytes_max>, generated: bytes<pg_tokens_bytes_max>, first: u64) -> dc_result {
+  if len(generated) > pg_tokens_bytes_max - len(original) { return dc_failed("bound dc_merged_tokens_bytes_max") }
+  var out: bytes<pg_tokens_bytes_max> = []
+  push out original
+  var cursor = 0
+  loop token below pg_tokens_max while cursor < len(generated) {
+    let size = ex_word(generated, cursor + 9)
+    push out generated[cursor]
+    push out slice(original, first + 1, first + 9)
+    push out ex_out_word(size)
+    push out slice(generated, cursor + pg_record_header_bytes, cursor + pg_record_header_bytes + size)
+    cursor = cursor + pg_record_header_bytes + size
+  }
+  let complete = ex_expect(cursor == len(generated), cursor)
+  return dc_passed(hex_of(out))
+}
+
+fn dc_type_arena(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, generated_offsets: bytes<pg_tokens_bytes_max>, base: u64, first: u64, arena: bytes<pg_output_bytes_max>) -> dc_result {
+  let count = dc_word(arena, 0)
+  let checked = ex_expect(len(arena) == dc_type_header_bytes + count * dc_type_node_bytes, count)
+  var out: bytes<pg_output_bytes_max> = []
+  push out slice(arena, 0, dc_type_header_bytes)
+  let origin = pg_at(tokens, offsets, first)
+  loop node below pg_tokens_max while node < checked {
+    let at = dc_type_header_bytes + node * dc_type_node_bytes
+    let kind = arena[at]
+    let name = dc_word(arena, at + 13)
+    var reference = name
+    if name != pg_absent {
+      let local = pg_index_of(generated_offsets, name)
+      let canonical = dc_canonical_name(tokens, offsets, base + local)
+      reference = pg_at(tokens, offsets, canonical)
+    }
+    push out kind
+    push out slice(tokens, origin + 1, origin + 9)
+    push out ex_out_word(origin)
+    push out ex_out_word(reference)
+    push out slice(arena, at + 17, at + dc_type_node_bytes)
+  }
+  let finished = ex_expect(len(out) == len(arena), len(out))
+  return dc_passed(hex_of(out))
+}
+
+fn dc_references(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, generated_offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, base: u64, first: u64) -> dc_result {
+  var out: bytes<pg_output_bytes_max> = []
+  var cursor = 0
+  loop event below dc_visits_max while cursor < len(events) {
+    let tag = dc_tag(events, cursor)
+    let a = dc_first(events, cursor)
+    let b = dc_second(events, cursor)
+    if tag == 8 { return dc_failed("unsupported climb declaration expression transport") }
+    if tag == 9 {
+      let arena: bytes<pg_output_bytes_max> = slice(events, cursor + pg_event_bytes, dc_next(events, cursor))
+      match dc_type_arena(tokens, offsets, generated_offsets, base, first, arena) {
+        dc_failed(message) => { return dc_failed(message) }
+        dc_passed(encoded) => {
+          let value: bytes<pg_output_bytes_max> = bytes_of_hex(encoded)
+          push out pg_emit(tag, len(value), 0)
+          push out value
+        }
+      }
+    } else {
+      var first_word = a
+      var second_word = b
+      if tag == 3 { first_word = dc_canonical_name(tokens, offsets, base + a) }
+      if tag == 1 {
+        if b != pg_absent { second_word = first }
+      }
+      push out pg_emit(tag, first_word, second_word)
+    }
+    cursor = dc_next(events, cursor)
+  }
+  let complete = ex_expect(cursor == len(events), cursor)
+  return dc_passed(hex_of(out))
+}
