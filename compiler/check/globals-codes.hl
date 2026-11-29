@@ -1,0 +1,312 @@
+const glc_fields_count: u64 = 6
+
+fn glc_field_name(index: u64) -> text {
+  if index == 0 { return "calls" }
+  if index == 1 { return "parallel" }
+  if index == 2 { return "timers" }
+  if index == 3 { return "timer_ms" }
+  if index == 4 { return "journal_bytes" }
+  let checked = ex_expect(index == glc_fields_count - 1, index)
+  return "yield_ms"
+}
+
+fn glc_field_id(name: text) -> u64 {
+  loop field below glc_fields_count {
+    if glc_field_name(field) == name { return field }
+  }
+  return pg_absent
+}
+
+fn glc_code_exists(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, token: u64) -> bool {
+  let count = ex_expect(len(items) % pg_word_bytes == 0, len(items) / pg_word_bytes)
+  let bounded = ex_expect(count <= pg_tokens_max, count)
+  loop item below pg_tokens_max while item < bounded {
+    let at = ck_word(items, item * pg_word_bytes)
+    if ck_first(events, at) == 14 {
+      let owner = ck_first(events, cm_field(events, at, 0))
+      if ck_name(tokens, offsets, owner) == ck_name(tokens, offsets, token) { return true }
+    }
+  }
+  return false
+}
+
+fn glc_has_id(ids: bytes<pg_output_bytes_max>, id: u64) -> bool {
+  let count = ex_expect(len(ids) % pg_word_bytes == 0, len(ids) / pg_word_bytes)
+  let bounded = ex_expect(count <= pg_tokens_max, count)
+  loop prior below pg_tokens_max while prior < bounded {
+    if ck_word(ids, prior * pg_word_bytes) == id { return true }
+  }
+  return false
+}
+
+fn glc_nested(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, tools: bytes<pg_output_bytes_max>, forks: bytes<pg_output_bytes_max>, at: u64) -> ck_result {
+  let owner = ck_first(events, cm_field(events, at, 0))
+  let name = ck_name(tokens, offsets, owner)
+  let vector = cm_field(events, at, 1)
+  var cursor = ex_expect(ck_tag(events, vector) == 5, vector + pg_event_bytes)
+  if ck_tag(events, cursor) == 6 {
+    return ck_failed(ck_error(tokens, offsets, owner, "code '" ++ name ++ "' lists no tools: a cell's every effect is a nested call"))
+  }
+  var ids: bytes<pg_output_bytes_max> = []
+  loop nested below pg_tokens_max while ck_tag(events, cursor) != 6 {
+    let token = ex_expect(ck_tag(events, cursor) == 3, ck_first(events, cursor))
+    let nested_name = ck_name(tokens, offsets, token)
+    if glc_code_exists(tokens, offsets, events, items, token) {
+      return ck_failed(ck_error(tokens, offsets, token, "code '" ++ name ++ "' lists code tool '" ++ nested_name ++ "': cells call declared tools, not cells"))
+    }
+    let id = gl_tool_id(tokens, offsets, tools, forks, token)
+    if id == pg_absent {
+      return ck_failed(ck_error(tokens, offsets, token, "code '" ++ name ++ "' lists '" ++ nested_name ++ "', which is not a declared tool"))
+    }
+    if glc_has_id(ids, id) {
+      return ck_failed(ck_error(tokens, offsets, token, "code '" ++ name ++ "' lists tool '" ++ nested_name ++ "' twice"))
+    }
+    if pg_word_bytes > pg_output_bytes_max - len(ids) { return ck_failed("bound check_code_tools_bytes_max") }
+    push ids ex_out_word(id)
+    cursor = cm_skip(events, cursor)
+  }
+  if ck_tag(events, cursor) != 6 { return ck_failed("bound check_code_tools_max") }
+  return ck_passed(hex_of(ids))
+}
+
+fn glc_blobs(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, tools: bytes<pg_output_bytes_max>, forks: bytes<pg_output_bytes_max>, ids: bytes<pg_output_bytes_max>, at: u64) -> text {
+  let owner = ck_first(events, cm_field(events, at, 0))
+  let vector = cm_field(events, at, 1)
+  var cursor = ex_expect(ck_tag(events, vector) == 5, vector + pg_event_bytes)
+  let count = ex_expect(len(ids) % pg_word_bytes == 0, len(ids) / pg_word_bytes)
+  let bounded = ex_expect(count <= pg_tokens_max, count)
+  loop nested below pg_tokens_max while nested < bounded {
+    let id = ck_word(ids, nested * pg_word_bytes)
+    if gl_tool_blob(tools, forks, id) {
+      let token = ex_expect(ck_tag(events, cursor) == 3, ck_first(events, cursor))
+      let nested_name = ck_name(tokens, offsets, gl_tool_token(tools, forks, id))
+      return ck_error(tokens, offsets, token, "code '" ++ ck_name(tokens, offsets, owner) ++ "' lists '" ++ nested_name ++ "', which returns a blob: a cell's results are text")
+    }
+    cursor = cm_skip(events, cursor)
+  }
+  let complete = ex_expect(ck_tag(events, cursor) == 6, cursor)
+  return ""
+}
+
+fn glc_field_values(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, at: u64) -> ck_result {
+  let owner = ck_first(events, cm_field(events, at, 0))
+  let name = ck_name(tokens, offsets, owner)
+  let vector = cm_field(events, at, 2)
+  var cursor = ex_expect(ck_tag(events, vector) == 5, vector + pg_event_bytes)
+  var limits: bytes<pg_output_bytes_max> = []
+  loop field below glc_fields_count {
+    if pg_word_bytes > pg_output_bytes_max - len(limits) { return ck_failed("bound check_code_fields_bytes_max") }
+    push limits ex_out_word(pg_absent)
+  }
+  var waits = pg_absent
+  loop field below pg_tokens_max while ck_tag(events, cursor) != 6 {
+    let key = ck_first(events, cm_field(events, cursor, 0))
+    let value = ck_first(events, cm_field(events, cursor, 1))
+    let key_name = ck_name(tokens, offsets, key)
+    if key_name == "waits" {
+      if waits != pg_absent { return ck_failed(ck_error(tokens, offsets, key, "code '" ++ name ++ "' gives 'waits' twice")) }
+      waits = value
+    } else {
+      let field_id = glc_field_id(key_name)
+      if field_id == pg_absent {
+        return ck_failed(ck_error(tokens, offsets, key, "code '" ++ name ++ "' has no field '" ++ key_name ++ "'; its fields are tools, calls, parallel, timers, timer_ms, journal_bytes, yield_ms, waits"))
+      }
+      match cm_bound(tokens, offsets, constants, value, "field '" ++ key_name ++ "' of code '" ++ name ++ "'") {
+        ck_failed(message) => { return ck_failed(message) }
+        ck_passed(encoded_bound) => {
+          let bound: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_bound)
+          let slot = field_id * pg_word_bytes
+          if ck_word(limits, slot) != pg_absent { return ck_failed(ck_error(tokens, offsets, key, "code '" ++ name ++ "' gives '" ++ key_name ++ "' twice")) }
+          let reference = ex_out_word(ck_word(bound, 0))
+          loop byte below pg_word_bytes { set limits[slot + byte] = reference[byte] }
+        }
+      }
+    }
+    cursor = cm_skip(events, cursor)
+  }
+  if ck_tag(events, cursor) != 6 { return ck_failed("bound check_code_fields_max") }
+  if pg_word_bytes > pg_output_bytes_max - len(limits) { return ck_failed("bound check_code_fields_bytes_max") }
+  push limits ex_out_word(waits)
+  return ck_passed(hex_of(limits))
+}
+
+fn glc_bound_value(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, constants: bytes<pg_output_bytes_max>, token: u64) -> u64 {
+  let row = ck_find_constant(tokens, offsets, constants, token)
+  let checked = ex_expect(row != pg_absent, row * ck_constant_bytes)
+  return ck_word(constants, checked + pg_word_bytes) + ck_word(constants, checked + 2 * pg_word_bytes) * (pg_absent + 1)
+}
+
+fn glc_bounds(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, constants: bytes<pg_output_bytes_max>, limits: bytes<pg_output_bytes_max>, owner: u64) -> text {
+  let checked = ex_expect(len(limits) == (glc_fields_count + 1) * pg_word_bytes, len(limits))
+  let name = ck_name(tokens, offsets, owner)
+  loop field below glc_fields_count {
+    if ck_word(limits, field * pg_word_bytes) == pg_absent {
+      return ck_error(tokens, offsets, owner, "code '" ++ name ++ "' lacks '" ++ glc_field_name(field) ++ "'")
+    }
+  }
+  let calls_token = ck_word(limits, 0)
+  let parallel_token = ck_word(limits, pg_word_bytes)
+  let calls_value = glc_bound_value(tokens, offsets, constants, calls_token)
+  let parallel_value = glc_bound_value(tokens, offsets, constants, parallel_token)
+  let calls_name = ck_name(tokens, offsets, calls_token)
+  let parallel_name = ck_name(tokens, offsets, parallel_token)
+  if parallel_value > calls_value {
+    return ck_error(tokens, offsets, owner, "code '" ++ name ++ "': parallel (" ++ parallel_name ++ " = " ++ ex_decimal(parallel_value) ++ ") exceeds calls (" ++ calls_name ++ " = " ++ ex_decimal(calls_value) ++ ")")
+  }
+  if parallel_value == 0 {
+    return ck_error(tokens, offsets, owner, "code '" ++ name ++ "': parallel (" ++ parallel_name ++ " = 0) lets no nested call start")
+  }
+  return ""
+}
+
+fn glc_record(owner: u64, ids: bytes<pg_output_bytes_max>, limits: bytes<pg_output_bytes_max>) -> ck_result {
+  let count = ex_expect(len(ids) % pg_word_bytes == 0, len(ids) / pg_word_bytes)
+  let bounded = ex_expect(count <= pg_tokens_max, count)
+  let checked_limits = ex_expect(len(limits) == (glc_fields_count + 1) * pg_word_bytes, len(limits))
+  var row: bytes<pg_output_bytes_max> = []
+  if cd_field_bytes > pg_output_bytes_max - len(row) { return ck_failed("bound check_code_row_bytes_max") }
+  push row cd_pair(owner, bounded)
+  if len(ids) > pg_output_bytes_max - len(row) { return ck_failed("bound check_code_row_bytes_max") }
+  push row ids
+  if checked_limits > pg_output_bytes_max - len(row) { return ck_failed("bound check_code_row_bytes_max") }
+  push row limits
+  return ck_passed(hex_of(row))
+}
+
+fn glc_code_fields(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, ids: bytes<pg_output_bytes_max>, at: u64) -> ck_result {
+  match glc_field_values(tokens, offsets, events, constants, at) {
+    ck_failed(message) => { return ck_failed(message) }
+    ck_passed(encoded_limits) => {
+      let limits: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_limits)
+      let owner = ck_first(events, cm_field(events, at, 0))
+      let bounds_error = glc_bounds(tokens, offsets, constants, limits, owner)
+      if bounds_error != "" { return ck_failed(bounds_error) }
+      return glc_record(owner, ids, limits)
+    }
+  }
+}
+
+fn glc_code(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, tools: bytes<pg_output_bytes_max>, forks: bytes<pg_output_bytes_max>, at: u64) -> ck_result {
+  let owner = ck_first(events, cm_field(events, at, 0))
+  if len(model_data) == 0 {
+    return ck_failed(ck_error(tokens, offsets, owner, "code '" ++ ck_name(tokens, offsets, owner) ++ "' needs a model declaration: its cells are written by the model"))
+  }
+  match glc_nested(tokens, offsets, events, items, tools, forks, at) {
+    ck_failed(message) => { return ck_failed(message) }
+    ck_passed(encoded_ids) => {
+      let ids: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_ids)
+      let blob_error = glc_blobs(tokens, offsets, events, tools, forks, ids, at)
+      if blob_error != "" { return ck_failed(blob_error) }
+      return glc_code_fields(tokens, offsets, events, constants, ids, at)
+    }
+  }
+}
+
+fn glc_register(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, prior: bytes<pg_output_bytes_max>) -> ck_result {
+  let count = ex_expect(len(items) % pg_word_bytes == 0, len(items) / pg_word_bytes)
+  let bounded = ex_expect(count <= pg_tokens_max, count)
+  var seen: bytes<pg_output_bytes_max> = prior
+  loop item below pg_tokens_max while item < bounded {
+    let at = ck_word(items, item * pg_word_bytes)
+    if ck_first(events, at) == 14 {
+      let owner = ck_first(events, cm_field(events, at, 0))
+      let claim_error = gl_claim(tokens, offsets, constants, model_data, seen, owner, "code tool")
+      if claim_error != "" { return ck_failed(claim_error) }
+      if tk_variant_name_exists(tokens, offsets, sums, variants, owner) {
+        return ck_failed(ck_error(tokens, offsets, owner, "code tool '" ++ ck_name(tokens, offsets, owner) ++ "' has the name of a variant"))
+      }
+      if pg_word_bytes > pg_output_bytes_max - len(seen) { return ck_failed("bound check_globals_seen_bytes_max") }
+      push seen ex_out_word(owner)
+    }
+  }
+  return ck_passed(hex_of(seen))
+}
+
+fn glc_wait_duplicate(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, waits: bytes<pg_output_bytes_max>, token: u64) -> text {
+  let count = ex_expect(len(waits) % pg_word_bytes == 0, len(waits) / pg_word_bytes)
+  let bounded = ex_expect(count <= pg_tokens_max, count)
+  loop wait_id below pg_tokens_max while wait_id < bounded {
+    let previous = ck_word(waits, wait_id * pg_word_bytes)
+    if ck_name(tokens, offsets, previous) == ck_name(tokens, offsets, token) {
+      let position = pg_at(tokens, offsets, previous)
+      let line = ex_decimal(ex_word(tokens, position + 1))
+      let column = ex_decimal(ex_word(tokens, position + 1 + pg_word_bytes))
+      return ck_error(tokens, offsets, token, "wait tool '" ++ ck_name(tokens, offsets, token) ++ "' is already declared at " ++ line ++ ":" ++ column)
+    }
+  }
+  return ""
+}
+
+fn glc_effect_exists(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, tools: bytes<pg_output_bytes_max>, forks: bytes<pg_output_bytes_max>, token: u64) -> bool {
+  if gl_tool_id(tokens, offsets, tools, forks, token) != pg_absent { return true }
+  if glc_code_exists(tokens, offsets, events, items, token) { return true }
+  if len(model_data) != 0 {
+    if ck_name(tokens, offsets, ck_word(model_data, 0)) == ck_name(tokens, offsets, token) { return true }
+  }
+  return false
+}
+
+fn glc_wait(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, tools: bytes<pg_output_bytes_max>, forks: bytes<pg_output_bytes_max>, seen: bytes<pg_output_bytes_max>, waits: bytes<pg_output_bytes_max>, token: u64) -> ck_result {
+  let duplicate_error = glc_wait_duplicate(tokens, offsets, waits, token)
+  if duplicate_error != "" { return ck_failed(duplicate_error) }
+  if glc_effect_exists(tokens, offsets, events, items, model_data, tools, forks, token) {
+    return ck_failed(ck_error(tokens, offsets, token, "wait tool '" ++ ck_name(tokens, offsets, token) ++ "' has the name of another tool, code tool, listing or model"))
+  }
+  if pg_is_word(tokens, offsets, token, "wait") { return ck_passed(hex_of(seen)) }
+  let claim_error = gl_claim(tokens, offsets, constants, model_data, seen, token, "wait tool")
+  if claim_error != "" { return ck_failed(claim_error) }
+  var out: bytes<pg_output_bytes_max> = seen
+  if pg_word_bytes > pg_output_bytes_max - len(out) { return ck_failed("bound check_globals_seen_bytes_max") }
+  push out ex_out_word(token)
+  return ck_passed(hex_of(out))
+}
+
+fn glc_bodies(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, tools: bytes<pg_output_bytes_max>, forks: bytes<pg_output_bytes_max>, registered: bytes<pg_output_bytes_max>) -> gl_pair {
+  let count = ex_expect(len(items) % pg_word_bytes == 0, len(items) / pg_word_bytes)
+  let bounded = ex_expect(count <= pg_tokens_max, count)
+  var seen: bytes<pg_output_bytes_max> = registered
+  var waits: bytes<pg_output_bytes_max> = []
+  var section: bytes<pg_output_bytes_max> = []
+  if pg_word_bytes > pg_output_bytes_max - len(section) { return gl_pair_failed("bound check_codes_bytes_max") }
+  push section ex_out_word(0)
+  var code_count = 0
+  loop item below pg_tokens_max while item < bounded {
+    let at = ck_word(items, item * pg_word_bytes)
+    if ck_first(events, at) == 14 {
+      match glc_code(tokens, offsets, events, items, constants, model_data, tools, forks, at) {
+        ck_failed(message) => { return gl_pair_failed(message) }
+        ck_passed(encoded_row) => {
+          let row: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_row)
+          let wait_token = ck_word(row, len(row) - pg_word_bytes)
+          if wait_token != pg_absent {
+            match glc_wait(tokens, offsets, events, items, constants, model_data, tools, forks, seen, waits, wait_token) {
+              ck_failed(message) => { return gl_pair_failed(message) }
+              ck_passed(encoded_seen) => { seen = bytes_of_hex(encoded_seen) }
+            }
+            if pg_word_bytes > pg_output_bytes_max - len(waits) { return gl_pair_failed("bound check_code_waits_bytes_max") }
+            push waits ex_out_word(wait_token)
+          }
+          if pg_word_bytes > pg_output_bytes_max - len(section) { return gl_pair_failed("bound check_codes_bytes_max") }
+          push section ex_out_word(len(row))
+          if len(row) > pg_output_bytes_max - len(section) { return gl_pair_failed("bound check_codes_bytes_max") }
+          push section row
+        }
+      }
+      if code_count == pg_tokens_max { return gl_pair_failed("bound check_codes_max") }
+      code_count = code_count + 1
+    }
+  }
+  let encoded_count = ex_out_word(code_count)
+  loop byte below pg_word_bytes { set section[byte] = encoded_count[byte] }
+  return gl_pair_passed(hex_of(seen), hex_of(section))
+}
+
+fn gl_codes(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, tools: bytes<pg_output_bytes_max>, forks: bytes<pg_output_bytes_max>, seen: bytes<pg_output_bytes_max>) -> gl_pair {
+  match glc_register(tokens, offsets, events, items, constants, sums, variants, model_data, seen) {
+    ck_failed(message) => { return gl_pair_failed(message) }
+    ck_passed(encoded_seen) => {
+      let registered: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_seen)
+      return glc_bodies(tokens, offsets, events, items, constants, model_data, tools, forks, registered)
+    }
+  }
+}

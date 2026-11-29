@@ -1,0 +1,81 @@
+const gl_header_bytes: u64 = 28
+
+fn gl_has_spawn(events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>) -> bool {
+  let count = ex_expect(len(items) % pg_word_bytes == 0, len(items) / pg_word_bytes)
+  let bounded_count = ex_expect(count <= pg_tokens_max, count)
+  loop item below pg_tokens_max while item < bounded_count {
+    let at = ck_word(items, item * pg_word_bytes)
+    let kind = ex_expect(ck_tag(events, at) == 1, ck_first(events, at))
+    if kind == 24 { return true }
+  }
+  return false
+}
+
+fn gl_projection(base: bytes<pg_output_bytes_max>, forks: bytes<pg_output_bytes_max>, codes: bytes<pg_output_bytes_max>, listings: bytes<pg_output_bytes_max>, finds: bytes<pg_output_bytes_max>) -> ck_result {
+  let header = ex_expect(gl_header_bytes == 7 * pg_word_bytes, gl_header_bytes)
+  var out: bytes<pg_output_bytes_max> = []
+  if header > pg_output_bytes_max { return ck_failed("bound check_globals_projection_bytes_max") }
+  push out 'D' push out 'C' push out 'L' push out '4'
+  push out ex_out_word(4)
+  push out ex_out_word(len(base)) push out ex_out_word(len(forks)) push out ex_out_word(len(codes))
+  push out ex_out_word(len(listings)) push out ex_out_word(len(finds))
+  let checked_header = ex_expect(len(out) == header, header)
+  if len(base) > pg_output_bytes_max - len(out) { return ck_failed("bound check_globals_projection_bytes_max") }
+  push out base
+  if len(forks) > pg_output_bytes_max - len(out) { return ck_failed("bound check_globals_projection_bytes_max") }
+  push out forks
+  if len(codes) > pg_output_bytes_max - len(out) { return ck_failed("bound check_globals_projection_bytes_max") }
+  push out codes
+  if len(listings) > pg_output_bytes_max - len(out) { return ck_failed("bound check_globals_projection_bytes_max") }
+  push out listings
+  if len(finds) > pg_output_bytes_max - len(out) { return ck_failed("bound check_globals_projection_bytes_max") }
+  push out finds
+  return ck_passed(hex_of(out))
+}
+
+fn gl_after_codes(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, fields: bytes<pg_output_bytes_max>, types: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, tools: bytes<pg_output_bytes_max>, forks: bytes<pg_output_bytes_max>, seen: bytes<pg_output_bytes_max>, codes: bytes<pg_output_bytes_max>, base: bytes<pg_output_bytes_max>) -> ck_result {
+  match gl_listings(tokens, offsets, events, items, constants, sums, variants, fields, types, model_data, tools, forks, seen) {
+    gl_pair_failed(message) => { return ck_failed(message) }
+    gl_pair_passed(encoded_listings, encoded_finds) => {
+      let listings: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_listings)
+      let finds: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_finds)
+      return gl_projection(base, forks, codes, listings, finds)
+    }
+  }
+}
+
+fn gl_after_forks(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, fields: bytes<pg_output_bytes_max>, types: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, tools: bytes<pg_output_bytes_max>, seen: bytes<pg_output_bytes_max>, forks: bytes<pg_output_bytes_max>, base: bytes<pg_output_bytes_max>) -> ck_result {
+  match gl_codes(tokens, offsets, events, items, constants, sums, variants, model_data, tools, forks, seen) {
+    gl_pair_failed(message) => { return ck_failed(message) }
+    gl_pair_passed(encoded_seen, encoded_codes) => {
+      let claimed: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_seen)
+      let codes: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_codes)
+      return gl_after_codes(tokens, offsets, events, items, constants, sums, variants, fields, types, model_data, tools, forks, claimed, codes, base)
+    }
+  }
+}
+
+fn gl_spawn_free(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, fields: bytes<pg_output_bytes_max>, types: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, tools: bytes<pg_output_bytes_max>, base: bytes<pg_output_bytes_max>) -> ck_result {
+  let proof = ex_expect(not gl_has_spawn(events, items), len(items))
+  match gl_forks(tokens, offsets, events, items, constants, sums, variants, model_data, tools) {
+    gl_pair_failed(message) => { return ck_failed(message) }
+    gl_pair_passed(encoded_seen, encoded_forks) => {
+      let seen: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_seen)
+      let forks: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_forks)
+      return gl_after_forks(tokens, offsets, events, items, constants, sums, variants, fields, types, model_data, tools, seen, forks, base)
+    }
+  }
+}
+
+fn gl_project(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, fields: bytes<pg_output_bytes_max>, types: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, settings: bytes<pg_output_bytes_max>, tools: bytes<pg_output_bytes_max>, frontier: bytes<pg_output_bytes_max>) -> ck_result {
+  if gl_has_spawn(events, items) {
+    return tk_projection(events, constants, sums, variants, fields, types, model_data, settings, tools, frontier)
+  }
+  match tk_projection(events, constants, sums, variants, fields, types, model_data, settings, tools, frontier) {
+    ck_failed(message) => { return ck_failed(message) }
+    ck_passed(encoded_base) => {
+      let base: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_base)
+      return gl_spawn_free(tokens, offsets, events, items, constants, sums, variants, fields, types, model_data, tools, base)
+    }
+  }
+}
