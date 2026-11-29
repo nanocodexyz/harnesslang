@@ -101,7 +101,7 @@ def main():
     build = manifest.get("oracle_build")
     if not build or build["returncode"] or pathlib.Path(build["executable"]["path"]) != args.oracle:
         raise ValueError("compiled actual oracle required")
-    pins = runner.provenance(args)
+    pins = [dict(value, bytes=pathlib.Path(value["path"]).stat().st_size) for value in runner.provenance(args)]
     pins += [pin(pathlib.Path(__file__).resolve()), pin(RUNNER)]
     pins += [pin(pathlib.Path(value.__file__)) for value in (runner.PROGRAM, runner.FRONT)]
     verify(pins)
