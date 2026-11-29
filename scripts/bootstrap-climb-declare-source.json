@@ -1,0 +1,468 @@
+{
+  "actual_unchanged_rust_extractions": [
+    {
+      "bytes": 40,
+      "end": 2114,
+      "end_line": 77,
+      "name": "Checked",
+      "path": "src/check/mod.rs",
+      "sha256": "04dc35c7236cc3f3600c213fe48c55d0a68c139f59de6faadc026f832ecf372d",
+      "start": 2074,
+      "start_line": 77
+    },
+    {
+      "bytes": 109,
+      "end": 2225,
+      "end_line": 81,
+      "name": "error",
+      "path": "src/check/mod.rs",
+      "sha256": "c216e2ff7e2d849aa8d4c5444fe2e9f697ae58016c7ba1f8403e28d296d0ba0d",
+      "start": 2116,
+      "start_line": 79
+    },
+    {
+      "bytes": 344,
+      "end": 29086,
+      "end_line": 886,
+      "name": "quoted",
+      "path": "src/check/mod.rs",
+      "sha256": "1f89447c47213412980bf0c08a30d35e8da5fc21c639ec4bd35921519d134258",
+      "start": 28742,
+      "start_line": 874
+    },
+    {
+      "bytes": 35,
+      "end": 407,
+      "end_line": 12,
+      "name": "PREFIX",
+      "path": "src/check/climb.rs",
+      "sha256": "fafa0dc633851fdb9cf2e2ef58a69277fe18d90656be09af22b902f1562c6c62",
+      "start": 372,
+      "start_line": 12
+    },
+    {
+      "bytes": 37,
+      "end": 445,
+      "end_line": 13,
+      "name": "CYCLE_TYPE",
+      "path": "src/check/climb.rs",
+      "sha256": "5b23da52e70fbcca386a9af1afb45d338cf210c777d4e01e7515045f4dd8c4c0",
+      "start": 408,
+      "start_line": 13
+    },
+    {
+      "bytes": 41,
+      "end": 487,
+      "end_line": 14,
+      "name": "VERDICT_TYPE",
+      "path": "src/check/climb.rs",
+      "sha256": "4d1d592d203f02570a3cf0b654c0c70effbb0eedb99bc09663dff619e5c601e4",
+      "start": 446,
+      "start_line": 14
+    },
+    {
+      "bytes": 39,
+      "end": 527,
+      "end_line": 15,
+      "name": "END_TYPE",
+      "path": "src/check/climb.rs",
+      "sha256": "d425389c04b4c5691effdf4b0dd6809d6cbfc47eb455b1cde08c46882c06c0d1",
+      "start": 488,
+      "start_line": 15
+    },
+    {
+      "bytes": 31,
+      "end": 1080,
+      "end_line": 30,
+      "name": "ONE",
+      "path": "src/check/climb.rs",
+      "sha256": "80cf5e2c8eae77787e0d7846b15110eaa140b6b0213ab2c0a47da40e39b8c8d7",
+      "start": 1049,
+      "start_line": 30
+    },
+    {
+      "bytes": 31,
+      "end": 1112,
+      "end_line": 31,
+      "name": "TWO",
+      "path": "src/check/climb.rs",
+      "sha256": "de1a965921f0d51ef1b4902ec0c3743508a8b2b63fd831c162f1d3179edc270e",
+      "start": 1081,
+      "start_line": 31
+    },
+    {
+      "bytes": 22,
+      "end": 1170,
+      "end_line": 33,
+      "name": "VERDICTS",
+      "path": "src/check/climb.rs",
+      "sha256": "5e859b64309f63733f9ef6f63eb48fb6070d7251faf3e39be03924f868511f97",
+      "start": 1148,
+      "start_line": 33
+    },
+    {
+      "bytes": 18,
+      "end": 1258,
+      "end_line": 34,
+      "name": "ENDS",
+      "path": "src/check/climb.rs",
+      "sha256": "1a42cb664d05340bf5e0325f4fad738cf8342bf771e5f9f8fb72aa632a1f0a07",
+      "start": 1240,
+      "start_line": 34
+    },
+    {
+      "bytes": 82,
+      "end": 1641,
+      "end_line": 57,
+      "name": "prefix",
+      "path": "src/check/climb.rs",
+      "sha256": "398a3c6495e8dbd6c159bb42c495d7bc74344a8facbb3766c676898432d9bd01",
+      "start": 1559,
+      "start_line": 55
+    },
+    {
+      "bytes": 148,
+      "end": 1791,
+      "end_line": 63,
+      "name": "collect_block",
+      "path": "src/check/climb.rs",
+      "sha256": "b5c88b5b01190b2bf90fc6f15aa54f9db203e013d29a3eb03213239beead37ba",
+      "start": 1643,
+      "start_line": 59
+    },
+    {
+      "bytes": 744,
+      "end": 2537,
+      "end_line": 86,
+      "name": "collect",
+      "path": "src/check/climb.rs",
+      "sha256": "9e4e6c4d6c577a2586c9a996e91bedfddd37d481ad6b57533fa990756f0dcf7d",
+      "start": 1793,
+      "start_line": 65
+    },
+    {
+      "bytes": 406,
+      "end": 2945,
+      "end_line": 99,
+      "name": "climbs",
+      "path": "src/check/climb.rs",
+      "sha256": "51cc19d5f8966488e7b8c67a32bf2def39fcc4c4f7096de6569152e448aa270e",
+      "start": 2539,
+      "start_line": 88
+    },
+    {
+      "bytes": 2394,
+      "end": 5783,
+      "end_line": 177,
+      "name": "declarations",
+      "path": "src/check/climb.rs",
+      "sha256": "ec811ded68f10543bb8e550a449ab8dc4e2997838805bb4548ea75d11f558a7b",
+      "start": 3389,
+      "start_line": 113
+    },
+    {
+      "bytes": 1087,
+      "end": 6872,
+      "end_line": 207,
+      "name": "reserved",
+      "path": "src/check/climb.rs",
+      "sha256": "452b59428801d3333972212f609fd99276f4740e4d548fd10b459a585e2e2ba3",
+      "start": 5785,
+      "start_line": 179
+    },
+    {
+      "bytes": 1781,
+      "end": 8655,
+      "end_line": 263,
+      "name": "declare",
+      "path": "src/check/climb.rs",
+      "sha256": "2944208208c135cec8117c125989e2d2f3d161a1e0ee4885696b65fd24f4d755",
+      "start": 6874,
+      "start_line": 209
+    },
+    {
+      "bytes": 238,
+      "end": 766,
+      "end_line": 27,
+      "name": "hex",
+      "path": "scripts/bootstrap-program-oracle.rs",
+      "sha256": "96911914f2bc285f1ada44a27881d4ba2700d2dcb74a8760476dd6dbb8c61976",
+      "start": 528,
+      "start_line": 20
+    },
+    {
+      "bytes": 30384,
+      "end": 31152,
+      "end_line": 897,
+      "name": "actual program AST projection and diagnostic",
+      "path": "scripts/bootstrap-program-oracle.rs",
+      "sha256": "9b8a16936817d0c5547d3361ff3a10af7337d8c6e880b358180facfdaccae6c2",
+      "start": 768,
+      "start_line": 29
+    }
+  ],
+  "canonical_prefix_changed": false,
+  "compiler_executions": 0,
+  "compiler_hl_lines_after": 10365,
+  "compiler_hl_lines_before": 9785,
+  "compositions": {
+    "full": {
+      "composed_hl": {
+        "bytes": 219182,
+        "lines": 5400,
+        "sha256": "14d162a433912f3621ae4e2278fe80c710f7fe472b7f80051fdad3b46510f4b7"
+      },
+      "generated_source_bytes_max": 131072,
+      "input_source_bytes_max": 131072,
+      "parser_source_policy_bytes": 262145,
+      "projection_adapter_groups": 9,
+      "uncompiled_actual_oracle": {
+        "bytes": 43320,
+        "lines": 1233,
+        "sha256": "94807b3eafa6492fe929f95efae148e15d8540788782cf55bc768d167a9bcd89"
+      }
+    },
+    "tiny": {
+      "composed_hl": {
+        "bytes": 219135,
+        "lines": 5400,
+        "sha256": "e2ff0926fa3bbbd7d5c5a4377d5ce9eba46b94c3f52951c4722e45be1d2a4cbd"
+      },
+      "generated_source_bytes_max": 4096,
+      "input_source_bytes_max": 4096,
+      "parser_source_policy_bytes": 8193,
+      "projection_adapter_groups": 9,
+      "uncompiled_actual_oracle": {
+        "bytes": 43318,
+        "lines": 1233,
+        "sha256": "9d5c307cb5443ed573f92f40db98bad3ecdf6f1e1be73acb43b8f47a67984afa"
+      }
+    }
+  },
+  "counts_note": "New compiler fragments and scripts only; uncompiled generated oracle copies counted separately per profile, not as handwritten implementation. JSON/prose evidence is not implementation code.",
+  "expand_lower_implemented": false,
+  "fixture_predictions": {
+    "cases": 174,
+    "metric_counts": [
+      1,
+      2
+    ],
+    "observed_mutant_kills": null,
+    "option_combinations": 64,
+    "sha256": "08d09c7367f145a8c875de40d15b4b52d729ae3d1e14ccc834cbb3b6fb3f1bbc",
+    "source_bytes_max": 131073,
+    "status": "predictions only; not observed parser or declaration results",
+    "unapplied_actual_rust_mutant_specifications": 13,
+    "unapplied_hl_candidate_mutant_specifications": 6
+  },
+  "full_checker": false,
+  "handwritten_added_code": {
+    "hl_lines": 580,
+    "python_lines": 1019,
+    "rust_oracle_adapter_template_lines": 105
+  },
+  "handwritten_non_hl_code_lines": 1124,
+  "inputs": [
+    {
+      "bytes": 2670,
+      "lines": 69,
+      "path": "compiler/climb/declare-common.hl",
+      "sha256": "803bc7219c38ed1342a46173b32d246fc0bf9e3a3ab8bee0052bceca856c54bc"
+    },
+    {
+      "bytes": 3063,
+      "lines": 66,
+      "path": "compiler/climb/declare-entry.hl",
+      "sha256": "4d10fb4a8e48e0434b8ce0ac1545d8b283ef4005b8828ae48c7ecb23f4e1df4b"
+    },
+    {
+      "bytes": 4893,
+      "lines": 103,
+      "path": "compiler/climb/declare-generate.hl",
+      "sha256": "44d45ed1b4e68b3489ebf0be41d547db1f24a82d5b39c66d4f4e7a57f8d75586"
+    },
+    {
+      "bytes": 5763,
+      "lines": 121,
+      "path": "compiler/climb/declare-merge.hl",
+      "sha256": "160472f028472d902b37692976432b53a03a2b71293357926e43b9ecf2f0af42"
+    },
+    {
+      "bytes": 4372,
+      "lines": 96,
+      "path": "compiler/climb/declare-transport.hl",
+      "sha256": "4fec07f4cfabbf92535af0563c7c4bb0192485f3621b31286bb15d865bbe67f8"
+    },
+    {
+      "bytes": 6132,
+      "lines": 125,
+      "path": "compiler/climb/declare-traverse.hl",
+      "sha256": "2931c3f3b1888dc8a7103af806b832d53ca7f2cfe99fb7e6d46dd1f686a36cf6"
+    },
+    {
+      "bytes": 12137,
+      "lines": 397,
+      "path": "compiler/front/lex.hl",
+      "sha256": "aa49dc0de4cb420e26ed5f46b20e60507587ef40ce1f54263226437ecfa8e758"
+    },
+    {
+      "bytes": 11872,
+      "lines": 241,
+      "path": "compiler/front/parse-common.hl",
+      "sha256": "c9eeac3d9a2a8205e44cfcf60bf4395d22f901ff68e09d2a6c8f7630bb77f1a0"
+    },
+    {
+      "bytes": 31409,
+      "lines": 766,
+      "path": "compiler/front/parse-expr.hl",
+      "sha256": "950907b4087cd4b5566d4be960a522d857a10d6b7a3e9c2941acf7be6e595cb8"
+    },
+    {
+      "bytes": 67360,
+      "lines": 1487,
+      "path": "compiler/front/parse-program.hl",
+      "sha256": "9fb732a5f0b2971046a9e4922e3888794ac9786ec40c1c3673017cc7db80e906"
+    },
+    {
+      "bytes": 51058,
+      "lines": 1132,
+      "path": "compiler/front/parse-stmt.hl",
+      "sha256": "f1a96dece1fcc431f69462c7cdbe0899c5b87860c7be5a3a0ce9b8a7c4b155d1"
+    },
+    {
+      "bytes": 15106,
+      "lines": 366,
+      "path": "compiler/front/parse-type.hl",
+      "sha256": "7941d68bcedba9198d8172ab8cf792a22b4593bb8e3ae9877225cb0c89412c46"
+    },
+    {
+      "bytes": 8334,
+      "lines": 127,
+      "path": "scripts/bootstrap-climb-declare-audit.py",
+      "sha256": "879a7bd7c005ba7e66a7dd8ad1cba948ba61b7c72886d4720cc34bc5b210fc54"
+    },
+    {
+      "bytes": 7363,
+      "lines": 150,
+      "path": "scripts/bootstrap-climb-declare-build.py",
+      "sha256": "f179cd9c796e07e702a27c98d447227a8197e6246e63b3dbd398bcf6a3129ab2"
+    },
+    {
+      "bytes": 8666,
+      "lines": 203,
+      "path": "scripts/bootstrap-climb-declare-compare.py",
+      "sha256": "ba61a31ae94122cbdef3868d94ad95ac9688d03be0dab2b75af14eec1ccaf959"
+    },
+    {
+      "bytes": 20718,
+      "lines": 345,
+      "path": "scripts/bootstrap-climb-declare-fixtures.py",
+      "sha256": "82fba614dafb71da68130f83613048cc7a49ec685cdfae5a6d27445812982f04"
+    },
+    {
+      "bytes": 11473,
+      "lines": 194,
+      "path": "scripts/bootstrap-climb-declare-oracle.py",
+      "sha256": "81441f3c476415011b371ebf57909feea7e8d97c48f7afc1740e78ebfb78b077"
+    },
+    {
+      "bytes": 4333,
+      "lines": 105,
+      "path": "scripts/bootstrap-climb-declare-oracle.rs",
+      "sha256": "4307a1a66dee65df56c11ddba73bb1b8991039e187f5bcc52ef271d9848205c5"
+    },
+    {
+      "bytes": 12650,
+      "lines": 246,
+      "path": "scripts/bootstrap-program-build.py",
+      "sha256": "48c0b41d296d9f333b8fda959a01a45d851671c50f59fcc852f5418dc816317b"
+    },
+    {
+      "bytes": 33664,
+      "lines": 964,
+      "path": "scripts/bootstrap-program-oracle.rs",
+      "sha256": "2fce8be01f46e3d1d9dc522981ff06372cc09b53910671ffae90c78342ec5e0b"
+    },
+    {
+      "bytes": 55822,
+      "lines": 1629,
+      "path": "src/check/climb.rs",
+      "sha256": "568189e1ffbd65f78fa1c140988108f3d677035e37429d7db9875d1b4591a2cf"
+    },
+    {
+      "bytes": 88923,
+      "lines": 2687,
+      "path": "src/check/mod.rs",
+      "sha256": "c90f273a2b71404cd64045ab4a838d862379783357d571775dff552944446932"
+    },
+    {
+      "bytes": 723,
+      "lines": 30,
+      "path": "src/effect.rs",
+      "sha256": "767f05d2f2826e13915648355600d6cf74cc3142ea174f07d5be8c3d9872bb73"
+    },
+    {
+      "bytes": 11453,
+      "lines": 575,
+      "path": "src/syntax/ast.rs",
+      "sha256": "bf344b22055eb589ef1c1277b17913f25a0f704205610b0f7b62edede4cf077f"
+    },
+    {
+      "bytes": 9861,
+      "lines": 369,
+      "path": "src/syntax/lexer.rs",
+      "sha256": "227ebf3f015875ee5a11d52d2275a2286e2c66bcb92ebf4d0437f430146e3f71"
+    },
+    {
+      "bytes": 913,
+      "lines": 41,
+      "path": "src/syntax/mod.rs",
+      "sha256": "3a23aa1350b743b336add201946e23cdea419e91e492254fbc7ec228281be709"
+    },
+    {
+      "bytes": 52506,
+      "lines": 1606,
+      "path": "src/syntax/parser.rs",
+      "sha256": "aff57c52e974bdd401ecd4186c0aa806697d2ccfdfcc1e4062380b98d5b4868d"
+    }
+  ],
+  "invariants": [
+    "reserved-before-None-and-duplicate",
+    "ordered-global-Climb-preorder",
+    "first-duplicate-name-position-and-prior-position",
+    "original-Program-name-and-item-order",
+    "five-generated-nonstate-items-in-order",
+    "hidden-fields-append-only-first-State",
+    "new-State-appended-only-when-absent",
+    "all-generated-positions-first-Climb",
+    "name-kind-payload-position-resolvable-in-real-merged-pool",
+    "conditional-and-metric-fields-exact",
+    "typed-original-generated-token-event-exhaustion"
+  ],
+  "kind": "finite Climb declaration source-only handoff",
+  "limitations": [
+    "No HL check/prove/emit or Rust compilation performed",
+    "No interpreter/native/replay/oracle execution; no semantic parity or mutant kill evidence",
+    "Parser-reachable AST boundary only; no synthetic Inlined AST caller",
+    "Merged two-End token pool is not parser input; later checker wiring remains pending",
+    "Generated source has independent B budget; not universal source-cap coverage",
+    "Actual unchanged Rust declare constructs program before oracle transport budget; oracle not resource-qualified",
+    "No full checker, expand/lower, live optimizer or self-hosting claim"
+  ],
+  "model_requests": 0,
+  "oracle_binary_executions": 0,
+  "performance_claim": null,
+  "rust_compiler_lines_after": 28094,
+  "rust_compiler_lines_before": 28094,
+  "rust_compiler_lines_removed": 0,
+  "semantic_executions": 0,
+  "source_ready_only": true,
+  "source_sha": "0ea6ed9d3736c9289c182cb9e26990d5f6ddfab6",
+  "static_checks": [
+    "Python ast.parse for each new Python source",
+    "source-only tiny/full composition",
+    "20 actual Rust extraction span hashes verified",
+    "unapplied mutant anchors unique",
+    "Rust compiler line count unchanged"
+  ]
+}

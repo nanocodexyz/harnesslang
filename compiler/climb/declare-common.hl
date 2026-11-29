@@ -1,0 +1,69 @@
+const dc_source_bytes_max: u64 = 131072
+const dc_visits_max: u64 = 22369793
+const dc_type_header_bytes: u64 = 8
+const dc_type_node_bytes: u64 = 21
+
+type dc_result = dc_failed(text) | dc_passed(text)
+type dc_transport = dc_transport_failed(text) | dc_transport_passed(text, text)
+
+fn dc_word(data: bytes<pg_output_bytes_max>, at: u64) -> u64 {
+  let start = ex_expect(at <= len(data), at)
+  let checked = ex_expect(pg_word_bytes <= len(data) - start, start)
+  var out = 0
+  var scale = 1
+  loop byte below pg_word_bytes {
+    out = out + data[checked + byte] * scale
+    scale = scale * pg_byte_radix
+  }
+  return out
+}
+
+fn dc_tag(events: bytes<pg_output_bytes_max>, at: u64) -> u64 { return dc_word(events, at) }
+fn dc_first(events: bytes<pg_output_bytes_max>, at: u64) -> u64 { return dc_word(events, at + pg_word_bytes) }
+fn dc_second(events: bytes<pg_output_bytes_max>, at: u64) -> u64 { return dc_word(events, at + 2 * pg_word_bytes) }
+
+fn dc_next(events: bytes<pg_output_bytes_max>, at: u64) -> u64 {
+  let tag = dc_tag(events, at)
+  var next = at + pg_event_bytes
+  if tag == 8 or tag == 9 { next = next + dc_first(events, at) }
+  return ex_expect(next <= len(events), next)
+}
+
+fn dc_value_start(events: bytes<pg_output_bytes_max>, at: u64) -> u64 {
+  var cursor = at
+  loop option below dc_visits_max {
+    if dc_tag(events, cursor) != 4 { return cursor }
+    if dc_first(events, cursor) == 0 { return cursor }
+    cursor = dc_next(events, cursor)
+  }
+  return ex_expect(false, cursor)
+}
+
+fn dc_skip(events: bytes<pg_output_bytes_max>, at: u64) -> u64 {
+  var cursor = dc_value_start(events, at)
+  let tag = dc_tag(events, cursor)
+  if tag != 1 and tag != 5 { return dc_next(events, cursor) }
+  var depth = 0
+  loop event below dc_visits_max {
+    let kind = dc_tag(events, cursor)
+    if kind == 1 or kind == 5 { depth = depth + 1 }
+    if kind == 2 or kind == 6 { depth = ex_expect(depth > 0, depth) - 1 }
+    cursor = dc_next(events, cursor)
+    if depth == 0 { return cursor }
+  }
+  return ex_expect(false, cursor)
+}
+
+fn dc_field(events: bytes<pg_output_bytes_max>, at: u64, ordinal: u64) -> u64 {
+  let checked = ex_expect(dc_tag(events, at) == 1, at)
+  var cursor = dc_next(events, checked)
+  loop field below dc_visits_max while field < ordinal { cursor = dc_skip(events, cursor) }
+  return cursor
+}
+
+fn dc_limits() -> u64 {
+  let source = ex_expect(ex_source_bytes_max == 2 * dc_source_bytes_max + 1, ex_source_bytes_max)
+  let visits = ex_expect(dc_visits_max == pg_output_bytes_max / pg_event_bytes + 1, dc_visits_max)
+  let tokens = ex_expect(2 * (21 * dc_source_bytes_max + 13) <= pg_tokens_bytes_max, source)
+  return ex_expect(visits > 0, tokens)
+}

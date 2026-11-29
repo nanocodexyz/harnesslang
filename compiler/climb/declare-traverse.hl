@@ -1,0 +1,125 @@
+const dt_prefix_bytes: u64 = 7
+
+fn dt_reserved_name(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, token: u64, what: text) -> text {
+  let name = pg_name_text(tokens, offsets, token)
+  let raw: bytes<ex_source_bytes_max> = bytes_of(name)
+  let prefix: bytes<dt_prefix_bytes> = bytes_of("_climb_")
+  let checked = ex_expect(len(prefix) == dt_prefix_bytes, len(prefix))
+  if len(raw) < checked { return "" }
+  var reserved = true
+  loop byte below dt_prefix_bytes {
+    if raw[byte] != prefix[byte] { reserved = false }
+  }
+  if not reserved { return "" }
+  return pg_error(tokens, offsets, token, what ++ " '" ++ name ++ "': names starting with '_' are reserved")
+}
+
+fn dt_reserved_state(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, at: u64) -> text {
+  let fields = dc_field(events, at, 0)
+  var cursor = ex_expect(dc_tag(events, fields) == 5, dc_next(events, fields))
+  loop field below pg_tokens_max while dc_tag(events, cursor) != 6 {
+    let parameter = ex_expect(dc_tag(events, cursor) == 1, dc_first(events, cursor))
+    let checked = ex_expect(parameter == 29, dc_field(events, cursor, 0))
+    let token = ex_expect(dc_tag(events, checked) == 3, dc_first(events, checked))
+    let error = dt_reserved_name(tokens, offsets, token, "state field")
+    if error != "" { return error }
+    let next = dc_skip(events, cursor)
+    cursor = ex_expect(next > cursor, next)
+  }
+  if dc_tag(events, cursor) != 6 { return "bound climb_declare_state_fields_max" }
+  return ""
+}
+
+fn dt_reserved(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>) -> text {
+  let items = dc_field(events, 0, 1)
+  var cursor = ex_expect(dc_tag(events, items) == 5, dc_next(events, items))
+  loop item below pg_tokens_max while dc_tag(events, cursor) != 6 {
+    let kind = ex_expect(dc_tag(events, cursor) == 1, dc_first(events, cursor))
+    if kind == 18 {
+      let error = dt_reserved_state(tokens, offsets, events, cursor)
+      if error != "" { return error }
+    } else {
+      var what = ""
+      if kind == 11 { what = "constant" }
+      if kind == 12 { what = "type" }
+      if kind == 13 { what = "tool" }
+      if kind == 19 { what = "invariant" }
+      if kind == 20 { what = "fn" }
+      if what != "" {
+        let named = dc_field(events, cursor, 0)
+        let token = ex_expect(dc_tag(events, named) == 3, dc_first(events, named))
+        let error = dt_reserved_name(tokens, offsets, token, what)
+        if error != "" { return error }
+      }
+    }
+    let next = dc_skip(events, cursor)
+    cursor = ex_expect(next > cursor, next)
+  }
+  if dc_tag(events, cursor) != 6 { return "bound climb_declare_items_max" }
+  return ""
+}
+
+fn dt_duplicate(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, found: bytes<pg_output_bytes_max>, at: u64) -> text {
+  let named = dc_field(events, at, 0)
+  let token = ex_expect(dc_tag(events, named) == 3, dc_first(events, named))
+  let name = pg_name_text(tokens, offsets, token)
+  let count = ex_expect(len(found) % pg_word_bytes == 0, len(found) / pg_word_bytes)
+  let checked_count = ex_expect(count <= pg_tokens_max, count)
+  loop row below pg_tokens_max while row < checked_count {
+    let previous = dc_word(found, row * pg_word_bytes)
+    let previous_name = dc_field(events, previous, 0)
+    let previous_token = ex_expect(dc_tag(events, previous_name) == 3, dc_first(events, previous_name))
+    if pg_name_text(tokens, offsets, previous_token) == name {
+      let position = pg_at(tokens, offsets, previous_token)
+      let line = ex_decimal(ex_word(tokens, position + 1))
+      let column = ex_decimal(ex_word(tokens, position + 5))
+      return pg_error(tokens, offsets, token, "climb '" ++ name ++ "' is already declared at " ++ line ++ ":" ++ column)
+    }
+  }
+  return ""
+}
+
+fn dt_collect_item(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, found: bytes<pg_output_bytes_max>, at: u64, end: u64) -> dc_result {
+  var out: bytes<pg_output_bytes_max> = found
+  var cursor = at
+  loop visit below dc_visits_max while cursor < end {
+    if dc_tag(events, cursor) == 1 {
+      if dc_first(events, cursor) == 117 {
+        let error = dt_duplicate(tokens, offsets, events, out, cursor)
+        if error != "" { return dc_failed(error) }
+        if len(out) / pg_word_bytes == pg_tokens_max { return dc_failed("bound climb_declare_climbs_max") }
+        if pg_word_bytes > pg_output_bytes_max - len(out) { return dc_failed("bound climb_declare_found_bytes_max") }
+        push out ex_out_word(cursor)
+      }
+    }
+    let next = dc_next(events, cursor)
+    cursor = ex_expect(next > cursor, next)
+  }
+  if cursor < end { return dc_failed("bound climb_declare_visits_max") }
+  let complete = ex_expect(cursor == end, cursor)
+  return dc_passed(hex_of(out))
+}
+
+fn dc_collect(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>) -> dc_result {
+  let root = ex_expect(dc_tag(events, 0) == 1, dc_first(events, 0))
+  let checked_root = ex_expect(root == 1, root)
+  let reserved = dt_reserved(tokens, offsets, events)
+  if reserved != "" { return dc_failed(reserved) }
+  let items = dc_field(events, 0, 1)
+  var cursor = ex_expect(dc_tag(events, items) == 5, dc_next(events, items))
+  var found: bytes<pg_output_bytes_max> = []
+  loop item below pg_tokens_max while dc_tag(events, cursor) != 6 {
+    let kind = ex_expect(dc_tag(events, cursor) == 1, dc_first(events, cursor))
+    let end = dc_skip(events, cursor)
+    let checked_end = ex_expect(end > cursor, end)
+    if kind == 20 or kind == 21 or kind == 23 {
+      match dt_collect_item(tokens, offsets, events, found, cursor, checked_end) {
+        dc_failed(error) => { return dc_failed(error) }
+        dc_passed(encoded) => { found = bytes_of_hex(encoded) }
+      }
+    }
+    cursor = checked_end
+  }
+  if dc_tag(events, cursor) != 6 { return dc_failed("bound climb_declare_items_max") }
+  return dc_passed(hex_of(found))
+}

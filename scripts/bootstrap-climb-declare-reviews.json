@@ -1,0 +1,102 @@
+{
+  "kind": "independent source-only worker reviews",
+  "limitations": "No compiler/parser/oracle/interpreter/native/replay executions. Neither compilation nor semantic parity established. Source-audit script and prose are separate evidence, not independently qualified compiler code.",
+  "reviews": [
+    {
+      "conclusion": "No concrete source blocker. Option-aware field traversal, two-End pool, kind/position/payload identities, generated TypeArena offsets and composed capacity arithmetic agree with pinned source.",
+      "reviewed_inputs": [
+        {
+          "bytes": 2670,
+          "lines": 69,
+          "path": "compiler/climb/declare-common.hl",
+          "sha256": "803bc7219c38ed1342a46173b32d246fc0bf9e3a3ab8bee0052bceca856c54bc"
+        },
+        {
+          "bytes": 4372,
+          "lines": 96,
+          "path": "compiler/climb/declare-transport.hl",
+          "sha256": "4fec07f4cfabbf92535af0563c7c4bb0192485f3621b31286bb15d865bbe67f8"
+        },
+        {
+          "bytes": 3063,
+          "lines": 66,
+          "path": "compiler/climb/declare-entry.hl",
+          "sha256": "4d10fb4a8e48e0434b8ce0ac1545d8b283ef4005b8828ae48c7ecb23f4e1df4b"
+        },
+        {
+          "bytes": 7363,
+          "lines": 150,
+          "path": "scripts/bootstrap-climb-declare-build.py",
+          "sha256": "f179cd9c796e07e702a27c98d447227a8197e6246e63b3dbd398bcf6a3129ab2"
+        }
+      ],
+      "role": "independent generation and AST merge worker",
+      "semantic_executions": 0,
+      "source_only": true
+    },
+    {
+      "conclusion": "No remaining source-contract blocker. Exact field ordinals/catalog/first-State merge reviewed. Name-kind oracle collision and wire mismatches corrected. Comparator final review verifies captured-byte pins and isolated lexical-category mapping; no comparator or runtime execution.",
+      "reviewed_inputs": [
+        {
+          "bytes": 4893,
+          "lines": 103,
+          "path": "compiler/climb/declare-generate.hl",
+          "sha256": "44d45ed1b4e68b3489ebf0be41d547db1f24a82d5b39c66d4f4e7a57f8d75586"
+        },
+        {
+          "bytes": 5763,
+          "lines": 121,
+          "path": "compiler/climb/declare-merge.hl",
+          "sha256": "160472f028472d902b37692976432b53a03a2b71293357926e43b9ecf2f0af42"
+        },
+        {
+          "bytes": 11473,
+          "lines": 194,
+          "path": "scripts/bootstrap-climb-declare-oracle.py",
+          "sha256": "81441f3c476415011b371ebf57909feea7e8d97c48f7afc1740e78ebfb78b077"
+        },
+        {
+          "bytes": 4333,
+          "lines": 105,
+          "path": "scripts/bootstrap-climb-declare-oracle.rs",
+          "sha256": "4307a1a66dee65df56c11ddba73bb1b8991039e187f5bcc52ef271d9848205c5"
+        },
+        {
+          "bytes": 8666,
+          "lines": 203,
+          "path": "scripts/bootstrap-climb-declare-compare.py",
+          "sha256": "ba61a31ae94122cbdef3868d94ad95ac9688d03be0dab2b75af14eec1ccaf959"
+        }
+      ],
+      "role": "independent traversal worker",
+      "semantic_executions": 0,
+      "source_only": true
+    },
+    {
+      "conclusion": "No new source blocker identified. Actual unchanged extraction dependencies and source spans pinned; token capacity derivation, identity canonicalization and TypeArena offsets coherent by source inspection. Typed transport budget is not resource qualification.",
+      "reviewed_inputs": [
+        {
+          "bytes": 7363,
+          "lines": 150,
+          "path": "scripts/bootstrap-climb-declare-build.py",
+          "sha256": "f179cd9c796e07e702a27c98d447227a8197e6246e63b3dbd398bcf6a3129ab2"
+        },
+        {
+          "bytes": 2670,
+          "lines": 69,
+          "path": "compiler/climb/declare-common.hl",
+          "sha256": "803bc7219c38ed1342a46173b32d246fc0bf9e3a3ab8bee0052bceca856c54bc"
+        },
+        {
+          "bytes": 4372,
+          "lines": 96,
+          "path": "compiler/climb/declare-transport.hl",
+          "sha256": "4fec07f4cfabbf92535af0563c7c4bb0192485f3621b31286bb15d865bbe67f8"
+        }
+      ],
+      "role": "independent actual-source oracle and fixture worker",
+      "semantic_executions": 0,
+      "source_only": true
+    }
+  ]
+}
