@@ -1,0 +1,276 @@
+const cm_builtin_sums_max: u64 = 6
+const cm_builtin_variants_max: u64 = 7
+const cm_builtin_fields_max: u64 = 6
+
+fn cm_builtin_variant_count(events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, sum_id: u64) -> u64 {
+  if sum_id == 0 { return 1 }
+  if len(model_data) == 0 { return 0 }
+  if sum_id == 1 {
+    if ck_word(model_data, 4 * pg_word_bytes) != pg_absent { return 0 }
+    return 2
+  }
+  if sum_id == 2 {
+    var count = 5
+    if ck_word(model_data, 13 * pg_word_bytes) != pg_absent { count = count + 1 }
+    if ck_word(model_data, 18 * pg_word_bytes) != pg_absent { count = count + 1 }
+    return count
+  }
+  if sum_id == ck_word(model_data, 11 * pg_word_bytes) { return 6 }
+  if sum_id == ck_word(model_data, 12 * pg_word_bytes) {
+    let at = cm_model_item(events, items)
+    let vector = cm_field(events, at, 7)
+    let first = ex_expect(ck_tag(events, vector) == 5, vector + pg_event_bytes)
+    if ck_tag(events, first) != 6 { return 5 }
+    return 4
+  }
+  let dispatched = ex_expect(sum_id == ck_word(model_data, 17 * pg_word_bytes), 4)
+  return dispatched
+}
+
+fn cm_builtin_field_count(model_data: bytes<pg_output_bytes_max>, sum_id: u64, variant: u64) -> u64 {
+  if sum_id == 0 { return 3 }
+  if sum_id == 1 { return 1 }
+  if sum_id == 2 {
+    if variant == 2 or variant == 3 { return 2 }
+    if variant == ck_word(model_data, 18 * pg_word_bytes) { return 2 }
+    return 1
+  }
+  if sum_id == ck_word(model_data, 11 * pg_word_bytes) { return 0 }
+  if sum_id == ck_word(model_data, 12 * pg_word_bytes) {
+    if variant == 0 { return 6 }
+    if variant == 1 or variant == 2 { return 2 }
+    if variant == 3 { return 1 }
+    return 0
+  }
+  if variant == 2 { return 0 }
+  return 1
+}
+
+fn cm_builtin_node(kind: u64, sum_id: u64, bound_name: u64, low: u64, high: u64) -> bytes<pg_output_bytes_max> {
+  var out: bytes<pg_output_bytes_max> = []
+  push out ct_record(kind, sum_id, bound_name, low, high)
+  return out
+}
+
+fn cm_builtin_field_type(model_data: bytes<pg_output_bytes_max>, sum_id: u64, variant: u64, field: u64) -> bytes<pg_output_bytes_max> {
+  if sum_id == 0 { return cm_builtin_node(ct_ir_text, pg_absent, pg_absent, 0, 0) }
+  if sum_id == 1 {
+    if variant == 0 { return cm_builtin_node(ct_ir_text, pg_absent, pg_absent, 0, 0) }
+    var calls: bytes<pg_output_bytes_max> = []
+    push calls ct_record(ct_ir_sum, 0, pg_absent, 0, 0)
+    push calls ct_record(ct_ir_list, pg_absent, ck_word(model_data, pg_word_bytes), ck_word(model_data, 2 * pg_word_bytes), ck_word(model_data, 3 * pg_word_bytes))
+    return calls
+  }
+  if sum_id == 2 {
+    if variant == 1 { return cm_builtin_node(ct_ir_sum, 1, pg_absent, 0, 0) }
+    if variant == 2 or variant == 3 or variant == 4 {
+      if field == 0 { return cm_builtin_node(ct_ir_sum, 0, pg_absent, 0, 0) }
+    }
+    if variant == ck_word(model_data, 18 * pg_word_bytes) {
+      if field == 0 { return cm_builtin_node(ct_ir_sum, 0, pg_absent, 0, 0) }
+      return cm_builtin_node(ct_ir_blob, pg_absent, ck_word(model_data, 14 * pg_word_bytes), ck_word(model_data, 15 * pg_word_bytes), ck_word(model_data, 16 * pg_word_bytes))
+    }
+    return cm_builtin_node(ct_ir_text, pg_absent, pg_absent, 0, 0)
+  }
+  if sum_id == ck_word(model_data, 12 * pg_word_bytes) {
+    if variant == 0 {
+      if field == 0 { return cm_builtin_node(ct_ir_sum, 1, pg_absent, 0, 0) }
+      if field == 1 { return cm_builtin_node(ct_ir_sum, ck_word(model_data, 11 * pg_word_bytes), pg_absent, 0, 0) }
+      return cm_builtin_node(ct_ir_u64, pg_absent, pg_absent, 0, 0)
+    }
+    if field == 1 { return cm_builtin_node(ct_ir_u64, pg_absent, pg_absent, 0, 0) }
+    return cm_builtin_node(ct_ir_text, pg_absent, pg_absent, 0, 0)
+  }
+  let dispatched = ex_expect(sum_id == ck_word(model_data, 17 * pg_word_bytes), sum_id)
+  if variant == 3 { return cm_builtin_node(ct_ir_blob, pg_absent, ck_word(model_data, 14 * pg_word_bytes), ck_word(model_data, 15 * pg_word_bytes), ck_word(model_data, 16 * pg_word_bytes)) }
+  return cm_builtin_node(ct_ir_text, pg_absent, pg_absent, 0, 0)
+}
+
+fn cm_builtin_bodies(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>) -> cd_build {
+  var variants: bytes<pg_output_bytes_max> = []
+  var fields: bytes<pg_output_bytes_max> = []
+  var types: bytes<pg_output_bytes_max> = []
+  var count = ck_builtin_sums
+  if len(model_data) != 0 {
+    if ck_word(model_data, 11 * pg_word_bytes) != pg_absent { count = count + 2 }
+    if ck_word(model_data, 17 * pg_word_bytes) != pg_absent { count = count + 1 }
+  }
+  let checked_sums = ex_expect(count <= len(sums) / ck_sum_bytes, count)
+  var visited_sums = 0
+  loop sum_id below cm_builtin_sums_max while sum_id < checked_sums {
+    let variant_count = cm_builtin_variant_count(events, items, model_data, sum_id)
+    let checked_variants = ex_expect(variant_count <= cm_builtin_variants_max, variant_count)
+    var visited_variants = 0
+    loop variant below cm_builtin_variants_max while variant < checked_variants {
+      let field_count = cm_builtin_field_count(model_data, sum_id, variant)
+      let checked_fields = ex_expect(field_count <= cm_builtin_fields_max, field_count)
+      if cd_variant_bytes > pg_output_bytes_max - len(variants) { return cd_build_failed("bound check_variants_bytes_max") }
+      push variants cd_row(sum_id, pg_absent, len(fields) / cd_field_bytes, checked_fields)
+      var visited_fields = 0
+      loop field below cm_builtin_fields_max while field < checked_fields {
+        let nodes = cm_builtin_field_type(model_data, sum_id, variant, field)
+        let checked_nodes = ex_expect(len(nodes) % ck_type_node_bytes == 0, len(nodes) / ck_type_node_bytes)
+        if cd_field_bytes > pg_output_bytes_max - len(fields) { return cd_build_failed("bound check_fields_bytes_max") }
+        if len(nodes) > pg_output_bytes_max - len(types) { return cd_build_failed("bound check_types_bytes_max") }
+        push fields cd_pair(len(types) / ck_type_node_bytes, checked_nodes)
+        push types nodes
+        visited_fields = visited_fields + 1
+      }
+      let checked_field_visits = ex_expect(visited_fields == checked_fields, visited_fields)
+      visited_variants = visited_variants + 1
+    }
+    let checked_variant_visits = ex_expect(visited_variants == checked_variants, visited_variants)
+    visited_sums = visited_sums + 1
+  }
+  let checked_sum_visits = ex_expect(visited_sums == checked_sums, visited_sums)
+  return cd_build_passed(hex_of(variants), hex_of(fields), hex_of(types))
+}
+
+fn cm_reply_calls(model_data: bytes<pg_output_bytes_max>) -> bytes<pg_output_bytes_max> {
+  var out: bytes<pg_output_bytes_max> = []
+  push out ct_record(ct_ir_sum, 0, pg_absent, 0, 0)
+  push out ct_record(ct_ir_list, pg_absent, ck_word(model_data, pg_word_bytes), ck_word(model_data, 2 * pg_word_bytes), ck_word(model_data, 3 * pg_word_bytes))
+  return out
+}
+
+fn cm_reply_call_list(nodes: bytes<pg_output_bytes_max>) -> bool {
+  if len(nodes) != 2 * ck_type_node_bytes { return false }
+  if ck_word(nodes, ck_type_node_bytes) != ct_ir_list { return false }
+  if ck_word(nodes, 0) != ct_ir_sum { return false }
+  return ck_word(nodes, pg_word_bytes) == 0
+}
+
+fn cm_reply_is_calls(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, model_data: bytes<pg_output_bytes_max>, nodes: bytes<pg_output_bytes_max>) -> bool {
+  if not cm_reply_call_list(nodes) { return false }
+  let root = ck_type_node_bytes
+  if ck_word(nodes, root + 3 * pg_word_bytes) != ck_word(model_data, 2 * pg_word_bytes) { return false }
+  if ck_word(nodes, root + 4 * pg_word_bytes) != ck_word(model_data, 3 * pg_word_bytes) { return false }
+  return ck_name(tokens, offsets, ck_word(nodes, root + 2 * pg_word_bytes)) == ck_name(tokens, offsets, ck_word(model_data, pg_word_bytes))
+}
+
+fn cm_reply_field(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, sums: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, nodes: bytes<pg_output_bytes_max>, variant_token: u64, at_token: u64) -> text {
+  let count = ex_expect(len(nodes) % ck_type_node_bytes == 0, len(nodes) / ck_type_node_bytes)
+  let root = ex_expect(count > 0, count - 1) * ck_type_node_bytes
+  let kind = ck_word(nodes, root)
+  if kind == ct_ir_u64 or kind == ct_ir_bool or kind == ct_ir_text { return "" }
+  if kind == ct_ir_sum {
+    let id = ck_word(nodes, root + pg_word_bytes)
+    let row = ex_expect(id < len(sums) / ck_sum_bytes, id * ck_sum_bytes)
+    if ck_word(sums, row + pg_word_bytes) == 1 { return "" }
+  }
+  let field_name = cm_type_name(tokens, offsets, sums, nodes)
+  let calls_name = cm_type_name(tokens, offsets, sums, cm_reply_calls(model_data))
+  var what = "carries " ++ field_name ++ ": a reply's fields are u64, bool, text, text enums and the one " ++ calls_name
+  if cm_reply_call_list(nodes) { what = "carries " ++ field_name ++ ", but the model's calls bound is " ++ calls_name }
+  let reply = ck_name(tokens, offsets, ck_word(model_data, 4 * pg_word_bytes))
+  return ck_error(tokens, offsets, at_token, "variant '" ++ ck_name(tokens, offsets, variant_token) ++ "' of reply type '" ++ reply ++ "' " ++ what)
+}
+
+fn cm_reply_variant_row(variants: bytes<pg_output_bytes_max>, ordinal: u64) -> u64 {
+  let count = len(variants) / cd_variant_bytes
+  var matching = 0
+  loop variant below pg_tokens_max while variant < count {
+    let row = variant * cd_variant_bytes
+    if ck_word(variants, row) == 1 {
+      if matching == ordinal { return row }
+      matching = matching + 1
+    }
+  }
+  return ex_expect(false, ordinal)
+}
+
+fn cm_reply_source_type_token(offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, cursor: u64) -> u64 {
+  let arena = ex_expect(ck_tag(events, cursor) == 9, cursor + pg_event_bytes)
+  let count = ck_word(events, arena)
+  let root = ex_expect(ck_word(events, arena + pg_word_bytes) < count, ck_word(events, arena + pg_word_bytes))
+  let node = arena + cd_ast_arena_header_bytes + root * cd_ast_type_node_bytes
+  return pg_index_of(offsets, ck_word(events, node + 1 + 2 * pg_word_bytes))
+}
+
+fn cm_reply_nodes(fields: bytes<pg_output_bytes_max>, types: bytes<pg_output_bytes_max>, index: u64) -> bytes<pg_output_bytes_max> {
+  let row = ex_expect(index < len(fields) / cd_field_bytes, index * cd_field_bytes)
+  let first = ck_word(fields, row) * ck_type_node_bytes
+  let count = ex_expect(ck_word(fields, row + pg_word_bytes) > 0, ck_word(fields, row + pg_word_bytes))
+  let checked_first = ex_expect(first <= len(types), first)
+  let size = ex_expect(count * ck_type_node_bytes <= len(types) - checked_first, count * ck_type_node_bytes)
+  return slice(types, checked_first, checked_first + size)
+}
+
+fn cm_reply_variant(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, fields: bytes<pg_output_bytes_max>, types: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, source: u64, ordinal: u64) -> ck_result {
+  let row = cm_reply_variant_row(variants, ordinal)
+  let token = ck_word(variants, row + pg_word_bytes)
+  let reply = ck_name(tokens, offsets, ck_word(model_data, 4 * pg_word_bytes))
+  if ck_name(tokens, offsets, token) == "failed" {
+    return ck_failed(ck_error(tokens, offsets, token, "reply type '" ++ reply ++ "' has a variant named 'failed', the name a failed model call is recorded under"))
+  }
+  let vector = cm_field(events, source, 1)
+  var cursor = ex_expect(ck_tag(events, vector) == 5, vector + pg_event_bytes)
+  let first = ck_word(variants, row + 2 * pg_word_bytes)
+  let count = ck_word(variants, row + 3 * pg_word_bytes)
+  let checked_first = ex_expect(first <= len(fields) / cd_field_bytes, first)
+  let checked_count = ex_expect(count <= len(fields) / cd_field_bytes - checked_first, count)
+  let bounded_count = ex_expect(checked_count <= pg_tokens_max, checked_count)
+  var out = model_data
+  var visited = 0
+  loop field below pg_tokens_max while field < bounded_count {
+    let nodes = cm_reply_nodes(fields, types, first + field)
+    let at_token = cm_reply_source_type_token(offsets, events, cursor)
+    if cm_reply_is_calls(tokens, offsets, out, nodes) {
+      let previous = ck_word(out, 5 * pg_word_bytes)
+      if previous != pg_absent {
+        let previous_row = cm_reply_variant_row(variants, previous)
+        let previous_name = ck_name(tokens, offsets, ck_word(variants, previous_row + pg_word_bytes))
+        let calls = cm_type_name(tokens, offsets, sums, nodes)
+        return ck_failed(ck_error(tokens, offsets, at_token, "reply type '" ++ reply ++ "' carries " ++ calls ++ " in '" ++ previous_name ++ "' and '" ++ ck_name(tokens, offsets, token) ++ "': exactly one variant carries the model's calls"))
+      }
+      out = cm_model_set(out, 5, ordinal)
+      out = cm_model_set(out, 6, field)
+    } else {
+      let message = cm_reply_field(tokens, offsets, sums, out, nodes, token, at_token)
+      if message != "" { return ck_failed(message) }
+    }
+    cursor = cm_skip(events, cursor)
+    visited = visited + 1
+  }
+  let checked_fields = ex_expect(visited == count, count)
+  let checked_end = ex_expect(ck_tag(events, cursor) == 6, checked_fields)
+  return ck_passed(hex_of(out))
+}
+
+fn cm_reply_definition(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>) -> u64 {
+  let reply = ck_name(tokens, offsets, ck_word(model_data, 4 * pg_word_bytes))
+  let count = len(items) / pg_word_bytes
+  loop item below pg_tokens_max while item < count {
+    let at = ck_word(items, item * pg_word_bytes)
+    if ck_first(events, at) == 12 {
+      if ck_name(tokens, offsets, ck_first(events, cm_field(events, at, 0))) == reply { return at }
+    }
+  }
+  return ex_expect(false, 0)
+}
+
+fn cm_reply(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, fields: bytes<pg_output_bytes_max>, types: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>) -> ck_result {
+  if len(model_data) == 0 { return ck_passed(hex_of(model_data)) }
+  if ck_word(model_data, 4 * pg_word_bytes) == pg_absent { return ck_passed(hex_of(model_data)) }
+  let definition = cm_reply_definition(tokens, offsets, events, items, model_data)
+  let body = cm_field(events, definition, 1)
+  let vector = cm_field(events, body, 0)
+  var cursor = ex_expect(ck_tag(events, vector) == 5, vector + pg_event_bytes)
+  var out = cm_model_set(model_data, 5, pg_absent)
+  out = cm_model_set(out, 6, pg_absent)
+  loop ordinal below pg_tokens_max while ck_tag(events, cursor) != 6 {
+    match cm_reply_variant(tokens, offsets, events, sums, variants, fields, types, out, cursor, ordinal) {
+      ck_failed(message) => { return ck_failed(message) }
+      ck_passed(encoded) => { out = bytes_of_hex(encoded) }
+    }
+    cursor = cm_skip(events, cursor)
+  }
+  if ck_tag(events, cursor) != 6 { return ck_failed("bound check_reply_variants_max") }
+  if ck_word(out, 5 * pg_word_bytes) == pg_absent {
+    let token = ck_first(events, cm_field(events, definition, 0))
+    let reply = ck_name(tokens, offsets, token)
+    let calls = cm_type_name(tokens, offsets, sums, cm_reply_calls(model_data))
+    return ck_failed(ck_error(tokens, offsets, token, "reply type '" ++ reply ++ "' has no variant carrying " ++ calls ++ ": exactly one variant carries the model's calls"))
+  }
+  return ck_passed(hex_of(out))
+}

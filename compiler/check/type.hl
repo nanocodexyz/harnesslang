@@ -78,7 +78,7 @@ fn ct_named(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_m
     return ck_failed(ck_error(tokens, offsets, token_index, "unknown type '" ++ missing_name ++ "'"))
   }
   let checked_sum = ex_expect(sum_id < len(sums) / ct_sum_row_bytes, sum_id)
-  if checked_sum == ct_sum_reply or checked_sum == ct_sum_entry {
+  if not cm_present(sums) and (checked_sum == ct_sum_reply or checked_sum == ct_sum_entry) {
     let model_name = ck_name(tokens, offsets, token_index)
     return ck_failed(ck_error(tokens, offsets, token_index, "type '" ++ model_name ++ "' needs a model declaration: its replies are bounded by the model's calls"))
   }
