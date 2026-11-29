@@ -1,0 +1,226 @@
+const gl_listing_header_words: u64 = 5
+const gl_listing_header_bytes: u64 = 20
+
+fn gl_listing_limits() -> u64 {
+  let header = ex_expect(gl_listing_header_bytes == gl_listing_header_words * pg_word_bytes, gl_listing_header_bytes)
+  return ex_expect(header <= pg_output_bytes_max, header)
+}
+
+fn gl_listing_name_error(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, token: u64) -> text {
+  let name = ck_name(tokens, offsets, token)
+  let raw: bytes<pg_output_bytes_max> = bytes_of(name)
+  let size = ex_expect(len(raw) > 0, len(raw))
+  if contains(name, "__") or raw[size - 1] == '_' {
+    return ck_error(tokens, offsets, token, "listing '" ++ name ++ "' names its tools '" ++ name ++ "__NAME', so its name holds no '__' and does not end with '_'")
+  }
+  return ""
+}
+
+fn gl_listing_effect(events: bytes<pg_output_bytes_max>, at: u64) -> u64 {
+  let scalar = cm_field(events, at, 4)
+  let value = ex_expect(ck_tag(events, scalar) == 7, ck_first(events, scalar))
+  return ex_expect(value <= tk_effect_external, value)
+}
+
+fn gl_listing_record(events: bytes<pg_output_bytes_max>, at: u64, bound_token: u64, framed: bytes<pg_output_bytes_max>) -> ck_result {
+  let owner = ck_first(events, cm_field(events, at, 0))
+  let count = ex_expect(ck_word(framed, 0) <= pg_tokens_max, ck_word(framed, 0))
+  let params: bytes<pg_output_bytes_max> = slice(framed, pg_word_bytes, len(framed))
+  var paid = 0
+  if cm_option_token(events, cm_field(events, at, 5)) != pg_absent { paid = 1 }
+  var row: bytes<pg_output_bytes_max> = []
+  if cd_field_bytes > pg_output_bytes_max - len(row) { return ck_failed("bound check_listings_row_bytes_max") }
+  push row cd_pair(owner, bound_token)
+  if cd_field_bytes > pg_output_bytes_max - len(row) { return ck_failed("bound check_listings_row_bytes_max") }
+  push row cd_pair(gl_listing_effect(events, at), paid)
+  if pg_word_bytes > pg_output_bytes_max - len(row) { return ck_failed("bound check_listings_row_bytes_max") }
+  push row ex_out_word(count)
+  let checked_header = ex_expect(len(row) == gl_listing_header_bytes, len(row))
+  if len(params) > pg_output_bytes_max - checked_header { return ck_failed("bound check_listings_row_bytes_max") }
+  push row params
+  var out: bytes<pg_output_bytes_max> = []
+  if pg_word_bytes > pg_output_bytes_max - len(out) { return ck_failed("bound check_listings_row_bytes_max") }
+  push out ex_out_word(len(row))
+  if len(row) > pg_output_bytes_max - len(out) { return ck_failed("bound check_listings_row_bytes_max") }
+  push out row
+  return ck_passed(hex_of(out))
+}
+
+fn gl_listing_finish(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, at: u64, bound_token: u64, framed: bytes<pg_output_bytes_max>) -> ck_result {
+  if cm_option_token(events, cm_field(events, at, 5)) == pg_absent {
+    return gl_listing_record(events, at, bound_token, framed)
+  }
+  let owner = ck_first(events, cm_field(events, at, 0))
+  match tk_paid(tokens, offsets, owner, framed) {
+    ck_failed(message) => { return ck_failed(message) }
+    ck_passed(encoded_paid) => {
+      let paid_params: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_paid)
+      return gl_listing_record(events, at, bound_token, paid_params)
+    }
+  }
+}
+
+fn gl_listing_params(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, fields: bytes<pg_output_bytes_max>, types: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, at: u64, bound_token: u64) -> ck_result {
+  let vector = cm_field(events, at, 2)
+  match cs_params(tokens, offsets, events, constants, sums, variants, fields, types, model_data, vector) {
+    ck_failed(message) => { return ck_failed(message) }
+    ck_passed(encoded_params) => {
+      let params: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_params)
+      let defaults = cm_field(events, at, 3)
+      match tk_defaults(tokens, offsets, events, constants, sums, variants, params, defaults) {
+        ck_failed(message) => { return ck_failed(message) }
+        ck_passed(encoded_framed) => {
+          let framed: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_framed)
+          return gl_listing_finish(tokens, offsets, events, at, bound_token, framed)
+        }
+      }
+    }
+  }
+}
+
+fn gl_listing_one(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, fields: bytes<pg_output_bytes_max>, types: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, at: u64) -> ck_result {
+  let bound_name = ck_first(events, cm_field(events, at, 1))
+  match cm_bound(tokens, offsets, constants, bound_name, "a listing's bound") {
+    ck_failed(message) => { return ck_failed(message) }
+    ck_passed(encoded_bound) => {
+      let bound: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_bound)
+      let checked = ex_expect(len(bound) == 3 * pg_word_bytes, ck_word(bound, 0))
+      return gl_listing_params(tokens, offsets, events, constants, sums, variants, fields, types, model_data, at, checked)
+    }
+  }
+}
+
+fn gl_listing_declarations(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, fields: bytes<pg_output_bytes_max>, types: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, seen: bytes<pg_output_bytes_max>) -> ck_result {
+  let item_count = ex_expect(len(items) % pg_word_bytes == 0, len(items) / pg_word_bytes)
+  let checked_items = ex_expect(item_count <= pg_tokens_max, item_count)
+  var claimed = seen
+  var rows: bytes<pg_output_bytes_max> = []
+  var count = 0
+  loop item below pg_tokens_max while item < checked_items {
+    let at = ck_word(items, item * pg_word_bytes)
+    if ck_first(events, at) == 16 {
+      let token = ck_first(events, cm_field(events, at, 0))
+      let claim_error = gl_claim(tokens, offsets, constants, model_data, claimed, token, "listing")
+      if claim_error != "" { return ck_failed(claim_error) }
+      if tk_variant_name_exists(tokens, offsets, sums, variants, token) {
+        return ck_failed(ck_error(tokens, offsets, token, "listing '" ++ ck_name(tokens, offsets, token) ++ "' has the name of a variant"))
+      }
+      let name_error = gl_listing_name_error(tokens, offsets, token)
+      if name_error != "" { return ck_failed(name_error) }
+      match gl_listing_one(tokens, offsets, events, constants, sums, variants, fields, types, model_data, at) {
+        ck_failed(message) => { return ck_failed(message) }
+        ck_passed(encoded_row) => {
+          let row: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_row)
+          if len(row) > pg_output_bytes_max - len(rows) { return ck_failed("bound check_listings_bytes_max") }
+          push rows row
+        }
+      }
+      if pg_word_bytes > pg_output_bytes_max - len(claimed) { return ck_failed("bound check_listings_seen_bytes_max") }
+      push claimed ex_out_word(token)
+      if count == pg_tokens_max { return ck_failed("bound check_listings_max") }
+      count = count + 1
+    }
+  }
+  var out: bytes<pg_output_bytes_max> = []
+  if pg_word_bytes > pg_output_bytes_max - len(out) { return ck_failed("bound check_listings_bytes_max") }
+  push out ex_out_word(count)
+  if len(rows) > pg_output_bytes_max - len(out) { return ck_failed("bound check_listings_bytes_max") }
+  push out rows
+  return ck_passed(hex_of(out))
+}
+
+fn gl_listing_id(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, section: bytes<pg_output_bytes_max>, name: text) -> u64 {
+  let count = ex_expect(ck_word(section, 0) <= pg_tokens_max, ck_word(section, 0))
+  var cursor = pg_word_bytes
+  loop ordinal below pg_tokens_max while ordinal < count {
+    let size = ck_word(section, cursor)
+    let start = cursor + pg_word_bytes
+    let checked_start = ex_expect(start <= len(section), start)
+    let checked_size = ex_expect(size >= gl_listing_header_bytes, size)
+    let bounded_size = ex_expect(checked_size <= len(section) - checked_start, checked_size)
+    let owner = ck_word(section, checked_start)
+    if ck_name(tokens, offsets, owner) == name { return ordinal }
+    cursor = checked_start + bounded_size
+  }
+  let complete = ex_expect(cursor == len(section), cursor)
+  return pg_absent
+}
+
+fn gl_listing_collision(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, section: bytes<pg_output_bytes_max>, owner: u64) -> text {
+  let name = ck_name(tokens, offsets, owner)
+  if not contains(name, "__") { return "" }
+  if after(name, "__") == "" { return "" }
+  let prefix = before(name, "__")
+  if gl_listing_id(tokens, offsets, section, prefix) == pg_absent { return "" }
+  return ck_error(tokens, offsets, owner, "tool '" ++ name ++ "' is named like a tool of listing '" ++ prefix ++ "'")
+}
+
+fn gl_finds_one(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, tools: bytes<pg_output_bytes_max>, forks: bytes<pg_output_bytes_max>, section: bytes<pg_output_bytes_max>, at: u64) -> ck_result {
+  let named = cm_option_token(events, cm_field(events, at, 9))
+  if named == pg_absent { return ck_passed("") }
+  let owner = ck_first(events, cm_field(events, at, 0))
+  let name = ck_name(tokens, offsets, owner)
+  let found_name = ck_name(tokens, offsets, named)
+  let found = gl_listing_id(tokens, offsets, section, found_name)
+  if found == pg_absent {
+    return ck_failed(ck_error(tokens, offsets, named, "tool '" ++ name ++ "' finds tools of '" ++ found_name ++ "', which is not a listing"))
+  }
+  let id = gl_tool_id(tokens, offsets, tools, forks, owner)
+  let checked_id = ex_expect(id != pg_absent, id)
+  if gl_tool_effect(tools, forks, checked_id) == tk_effect_external {
+    return ck_failed(ck_error(tokens, offsets, owner, "tool '" ++ name ++ "' finds tools of listing '" ++ found_name ++ "': a search changes nothing, so its effect is none or idempotent"))
+  }
+  if not gl_tool_text(tools, forks, checked_id) {
+    let return_token = cm_reply_source_type_token(offsets, events, cm_field(events, at, 3))
+    return ck_failed(ck_error(tokens, offsets, return_token, "tool '" ++ name ++ "' finds tools of listing '" ++ found_name ++ "', so it returns text: the names it found, one per line"))
+  }
+  return ck_passed(hex_of(cd_pair(checked_id, found)))
+}
+
+fn gl_finds_section(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, tools: bytes<pg_output_bytes_max>, forks: bytes<pg_output_bytes_max>, section: bytes<pg_output_bytes_max>) -> ck_result {
+  let item_count = ex_expect(len(items) % pg_word_bytes == 0, len(items) / pg_word_bytes)
+  let checked_items = ex_expect(item_count <= pg_tokens_max, item_count)
+  var rows: bytes<pg_output_bytes_max> = []
+  var count = 0
+  loop item below pg_tokens_max while item < checked_items {
+    let at = ck_word(items, item * pg_word_bytes)
+    if ck_first(events, at) == 13 {
+      match gl_finds_one(tokens, offsets, events, tools, forks, section, at) {
+        ck_failed(message) => { return ck_failed(message) }
+        ck_passed(encoded_find) => {
+          let found: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_find)
+          if len(found) != 0 {
+            let checked_size = ex_expect(len(found) == cd_field_bytes, len(found))
+            if checked_size > pg_output_bytes_max - len(rows) { return ck_failed("bound check_finds_bytes_max") }
+            push rows found
+            if count == pg_tokens_max { return ck_failed("bound check_finds_max") }
+            count = count + 1
+          }
+        }
+      }
+      let owner = ck_first(events, cm_field(events, at, 0))
+      let collision_error = gl_listing_collision(tokens, offsets, section, owner)
+      if collision_error != "" { return ck_failed(collision_error) }
+    }
+  }
+  var out: bytes<pg_output_bytes_max> = []
+  if pg_word_bytes > pg_output_bytes_max - len(out) { return ck_failed("bound check_finds_bytes_max") }
+  push out ex_out_word(count)
+  if len(rows) > pg_output_bytes_max - len(out) { return ck_failed("bound check_finds_bytes_max") }
+  push out rows
+  return ck_passed(hex_of(out))
+}
+
+fn gl_listings(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, fields: bytes<pg_output_bytes_max>, types: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, tools: bytes<pg_output_bytes_max>, forks: bytes<pg_output_bytes_max>, seen: bytes<pg_output_bytes_max>) -> gl_pair {
+  let limits = gl_listing_limits()
+  match gl_listing_declarations(tokens, offsets, events, items, constants, sums, variants, fields, types, model_data, seen) {
+    ck_failed(message) => { return gl_pair_failed(message) }
+    ck_passed(encoded_listings) => {
+      let section: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_listings)
+      match gl_finds_section(tokens, offsets, events, items, tools, forks, section) {
+        ck_failed(message) => { return gl_pair_failed(message) }
+        ck_passed(encoded_finds) => { return gl_pair_passed(encoded_listings, encoded_finds) }
+      }
+    }
+  }
+}

@@ -1,0 +1,54 @@
+fn glf_fork(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, seen: bytes<pg_output_bytes_max>, at: u64) -> ck_result {
+  let owner = ck_first(events, cm_field(events, at, 0))
+  let name = ck_name(tokens, offsets, owner)
+  let claim_error = gl_claim(tokens, offsets, constants, model_data, seen, owner, "fork tool")
+  if claim_error != "" { return ck_failed(claim_error) }
+  if tk_variant_name_exists(tokens, offsets, sums, variants, owner) {
+    return ck_failed(ck_error(tokens, offsets, owner, "fork tool '" ++ name ++ "' has the name of a variant"))
+  }
+  let boundary = ck_first(events, cm_field(events, at, 1))
+  var mode = 0
+  if pg_is_word(tokens, offsets, boundary, "turn") { mode = 1 }
+  else {
+    if not pg_is_word(tokens, offsets, boundary, "latest") {
+      return ck_failed(ck_error(tokens, offsets, boundary, "fork tool '" ++ name ++ "' starts at 'latest' or at 'turn', not '" ++ ck_name(tokens, offsets, boundary) ++ "'"))
+    }
+  }
+  if len(model_data) != 0 {
+    if ck_word(model_data, 17 * pg_word_bytes) != pg_absent {
+      return ck_failed(ck_error(tokens, offsets, owner, "fork tool '" ++ name ++ "': a fork starts from a checkpoint, which holds no blob's bytes, so a harness with blobs cannot fork"))
+    }
+  }
+  return ck_passed(hex_of(cd_pair(owner, mode)))
+}
+
+fn gl_forks(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, tools: bytes<pg_output_bytes_max>) -> gl_pair {
+  let item_count = ex_expect(len(items) % pg_word_bytes == 0, len(items) / pg_word_bytes)
+  let bounded_items = ex_expect(item_count <= pg_tokens_max, item_count)
+  var seen: bytes<pg_output_bytes_max> = gl_regular_seen(tools)
+  var section: bytes<pg_output_bytes_max> = []
+  if pg_word_bytes > pg_output_bytes_max - len(section) { return gl_pair_failed("bound check_forks_bytes_max") }
+  push section ex_out_word(0)
+  var count = 0
+  loop item below pg_tokens_max while item < bounded_items {
+    let at = ck_word(items, item * pg_word_bytes)
+    if ck_first(events, at) == 25 {
+      match glf_fork(tokens, offsets, events, constants, sums, variants, model_data, seen, at) {
+        ck_failed(message) => { return gl_pair_failed(message) }
+        ck_passed(encoded_row) => {
+          let row: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_row)
+          let checked_row = ex_expect(len(row) == cd_field_bytes, len(row))
+          if checked_row > pg_output_bytes_max - len(section) { return gl_pair_failed("bound check_forks_bytes_max") }
+          push section row
+          if pg_word_bytes > pg_output_bytes_max - len(seen) { return gl_pair_failed("bound check_globals_seen_bytes_max") }
+          push seen ex_out_word(ck_word(row, 0))
+        }
+      }
+      if count == pg_tokens_max { return gl_pair_failed("bound check_forks_max") }
+      count = count + 1
+    }
+  }
+  let encoded_count = ex_out_word(count)
+  loop byte below pg_word_bytes { set section[byte] = encoded_count[byte] }
+  return gl_pair_passed(hex_of(seen), hex_of(section))
+}
