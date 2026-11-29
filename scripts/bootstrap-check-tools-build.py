@@ -6,6 +6,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MODEL = ROOT / "scripts/bootstrap-check-model-build.py"
 MODEL_PREFIX = ROOT / "compiler/check/model-prefix.hl"
+SETTINGS = ROOT / "compiler/check/settings.hl"
 MODEL_RAW = MODEL.read_bytes()
 namespace = {"__file__": str(MODEL), "__name__": "tools_model_composer"}
 exec(compile(MODEL_RAW, str(MODEL), "exec"), namespace)
@@ -15,6 +16,8 @@ BASE = namespace["BASE"]
 BUILDER = namespace["BUILDER"]
 OLD = b"return cm_projection(events, constants, sums, variants, fields, types, checked_model, settings, frontier)"
 NEW = b"return tk_project(tokens, offsets, events, items, constants, sums, variants, fields, types, checked_model, settings, frontier)"
+RESOLVE_OLD = b"  let declared = ck_word(model_data, 4 * pg_word_bytes)\n"
+RESOLVE_NEW = b"  if len(model_data) == 0 { return ck_resolve(tokens, offsets, constants, sums, arena) }\n" + RESOLVE_OLD
 
 
 def input_paths():
@@ -32,6 +35,9 @@ def compose(inputs, builder_path):
         raise ValueError("tools pass insertion is absent or ambiguous")
     adapted = dict(inputs)
     adapted[MODEL_PREFIX] = inputs[MODEL_PREFIX].replace(OLD, NEW)
+    if inputs[SETTINGS].count(RESOLVE_OLD) != 1:
+        raise ValueError("model-free tool resolver insertion is absent or ambiguous")
+    adapted[SETTINGS] = inputs[SETTINGS].replace(RESOLVE_OLD, RESOLVE_NEW)
     source = model["compose"](adapted, builder_path)
     old = b"harness check_model_prefix\n"
     if source.count(old) != 1:
@@ -62,7 +68,8 @@ def main():
     manifest = {"kind": "HL tools declaration prefix source composition only; no checker execution", "source_ready_only": True,
                 "passes": ["climb::reserved (Climb expansion unsupported)", "constants", "model", "sums", "settings", "tools"],
                 "unchecked_frontier": "every Tool and all later items; tool finds, listing collision, paid wallet and interrupt resolution remain pending",
-                "composition_substitution": {"path": str(MODEL_PREFIX.relative_to(ROOT)), "before": OLD.decode(), "after": NEW.decode()},
+                "composition_substitutions": [{"path": str(MODEL_PREFIX.relative_to(ROOT)), "before": OLD.decode(), "after": NEW.decode()},
+                                              {"path": str(SETTINGS.relative_to(ROOT)), "before": RESOLVE_OLD.decode(), "after": RESOLVE_NEW.decode()}],
                 "wire": "DCL3", "full_checker": False, "stage1_compiler": False,
                 "source_admission_bytes_unchanged": 131072,
                 "inputs": [base["pin"](path.relative_to(ROOT), data) for path, data in inputs.items()],

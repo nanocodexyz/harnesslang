@@ -1,0 +1,265 @@
+const tk_tool_header_words: u64 = 8
+const tk_tool_header_bytes: u64 = 32
+const tk_effect_none: u64 = 0
+const tk_effect_idempotent: u64 = 1
+const tk_effect_external: u64 = 2
+
+fn tk_limits() -> u64 {
+  let header = ex_expect(tk_tool_header_bytes == tk_tool_header_words * pg_word_bytes, tk_tool_header_bytes)
+  let checked = ex_expect(header <= pg_output_bytes_max, header)
+  return ex_expect(pg_word_bytes <= pg_output_bytes_max, checked)
+}
+
+fn tk_resolve(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, arena: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>) -> ck_result {
+  if len(model_data) == 0 { return ck_resolve(tokens, offsets, constants, sums, arena) }
+  return cs_resolve(tokens, offsets, constants, sums, arena, model_data)
+}
+
+fn tk_type(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, at: u64) -> ck_result {
+  let size = ex_expect(ck_tag(events, at) == 9, ck_first(events, at))
+  let start = at + pg_event_bytes
+  let checked_start = ex_expect(start <= len(events), start)
+  let checked_size = ex_expect(size <= len(events) - checked_start, size)
+  let arena: bytes<pg_output_bytes_max> = slice(events, checked_start, checked_start + checked_size)
+  return tk_resolve(tokens, offsets, constants, sums, arena, model_data)
+}
+
+fn tk_effect(events: bytes<pg_output_bytes_max>, at: u64) -> u64 {
+  let scalar = cm_field(events, at, 5)
+  let value = ex_expect(ck_tag(events, scalar) == 7, ck_first(events, scalar))
+  return ex_expect(value <= tk_effect_external, value)
+}
+
+fn tk_recoverable_token(events: bytes<pg_output_bytes_max>, at: u64) -> u64 {
+  let option = cm_field(events, at, 6)
+  let present = ex_expect(ck_tag(events, option) == 4, ck_first(events, option))
+  let checked = ex_expect(present <= 1, present)
+  if checked == 0 { return pg_absent }
+  let scalar = ck_next(events, option)
+  return ex_expect(ck_tag(events, scalar) == 7, ck_first(events, scalar))
+}
+
+fn tk_recoverable(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, at: u64) -> text {
+  let token = tk_recoverable_token(events, at)
+  if token == pg_absent { return "" }
+  let class = tk_effect(events, at)
+  if class == tk_effect_external { return "" }
+  let owner = ck_first(events, cm_field(events, at, 0))
+  var class_name = "none"
+  if class == tk_effect_idempotent { class_name = "idempotent" }
+  return ck_error(tokens, offsets, token, "tool '" ++ ck_name(tokens, offsets, owner) ++ "' has effect " ++ class_name ++ ": only an external tool is recoverable, since only its outcome can be unknown")
+}
+
+fn tk_job_event(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>) -> bool {
+  let count = ex_expect(len(items) % pg_word_bytes == 0, len(items) / pg_word_bytes)
+  let checked_count = ex_expect(count <= pg_tokens_max, count)
+  loop item below pg_tokens_max while item < checked_count {
+    let at = ck_word(items, item * pg_word_bytes)
+    if ck_first(events, at) == 22 {
+      let token = ck_first(events, cm_field(events, at, 0))
+      if pg_is_word(tokens, offsets, token, "job") { return true }
+    }
+  }
+  return false
+}
+
+fn tk_jobs(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, at: u64, returns: bytes<pg_output_bytes_max>) -> ck_result {
+  let token = cm_option_token(events, cm_field(events, at, 8))
+  if token == pg_absent { return ck_passed(hex_of(ex_out_word(pg_absent))) }
+  let owner = ck_first(events, cm_field(events, at, 0))
+  let name = ck_name(tokens, offsets, owner)
+  if tk_effect(events, at) != tk_effect_external or not cs_plain(returns, ct_ir_text) {
+    return ck_failed(ck_error(tokens, offsets, token, "tool '" ++ name ++ "' keeps jobs running: it must be external and return text, the message the model reads when its call becomes a job"))
+  }
+  if not tk_job_event(tokens, offsets, events, items) {
+    return ck_failed(ck_error(tokens, offsets, token, "tool '" ++ name ++ "' keeps jobs running, so the harness needs 'on job(notice: text) bound N' to take their notices"))
+  }
+  match cm_bound(tokens, offsets, constants, token, "the jobs a tool keeps running at once") {
+    ck_failed(message) => { return ck_failed(message) }
+    ck_passed(encoded_bound) => {
+      let bound: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_bound)
+      let checked_size = ex_expect(len(bound) == 3 * pg_word_bytes, len(bound))
+      if ck_word(bound, pg_word_bytes) == 0 and ck_word(bound, 2 * pg_word_bytes) == 0 {
+        return ck_failed(ck_error(tokens, offsets, token, "tool '" ++ name ++ "' keeps at most 0 jobs: drop 'jobs at most'"))
+      }
+      return ck_passed(hex_of(ex_out_word(ck_word(bound, 0))))
+    }
+  }
+}
+
+fn tk_attach(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, at: u64, returns: bytes<pg_output_bytes_max>) -> ck_result {
+  let option = cm_field(events, at, 4)
+  let present = ex_expect(ck_tag(events, option) == 4, ck_first(events, option))
+  let checked = ex_expect(present <= 1, present)
+  if checked == 0 { return ck_passed(hex_of(ex_out_word(pg_absent))) }
+  let typed = ck_next(events, option)
+  match tk_type(tokens, offsets, events, constants, sums, model_data, typed) {
+    ck_failed(message) => { return ck_failed(message) }
+    ck_passed(encoded_attach) => {
+      let attaches: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_attach)
+      if cs_plain(returns, ct_ir_text) and cs_plain(attaches, ct_ir_blob) {
+        return ck_passed(hex_of(ex_out_word(ck_word(attaches, 2 * pg_word_bytes))))
+      }
+      let token = cm_reply_source_type_token(offsets, events, typed)
+      return ck_failed(ck_error(tokens, offsets, token, "a tool returns 'text or blob<N>': text, or a blob the model sees as an attachment"))
+    }
+  }
+}
+
+fn tk_paid_returns(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, at: u64, returns: bytes<pg_output_bytes_max>, framed: bytes<pg_output_bytes_max>) -> ck_result {
+  let paid_token = cm_option_token(events, cm_field(events, at, 10))
+  if paid_token == pg_absent { return ck_passed(hex_of(framed)) }
+  let owner = ck_first(events, cm_field(events, at, 0))
+  let option = cm_field(events, at, 4)
+  let present = ex_expect(ck_tag(events, option) == 4, ck_first(events, option))
+  let checked_present = ex_expect(present <= 1, present)
+  if checked_present != 0 or cs_plain(returns, ct_ir_blob) {
+    return ck_failed(ck_error(tokens, offsets, paid_token, "tool '" ++ ck_name(tokens, offsets, owner) ++ "' returns a blob: a paid call returns u64, bool, text or a text enum"))
+  }
+  return tk_paid(tokens, offsets, owner, framed)
+}
+
+fn tk_returns_allowed(sums: bytes<pg_output_bytes_max>, returns: bytes<pg_output_bytes_max>) -> bool {
+  if cs_plain(returns, ct_ir_u64) { return true }
+  if cs_plain(returns, ct_ir_bool) { return true }
+  if cs_plain(returns, ct_ir_text) { return true }
+  if cs_plain(returns, ct_ir_blob) { return true }
+  return cs_text_enum(sums, returns)
+}
+
+fn tk_header(events: bytes<pg_output_bytes_max>, at: u64, param_count: u64, return_bytes: u64, attaches: u64, jobs: u64) -> bytes<tk_tool_header_bytes> {
+  let token = ck_first(events, cm_field(events, at, 0))
+  let checked_count = ex_expect(param_count <= pg_tokens_max, param_count)
+  let checked_returns = ex_expect(return_bytes <= pg_output_bytes_max, return_bytes)
+  var recoverable = 0
+  if tk_recoverable_token(events, at) != pg_absent { recoverable = 1 }
+  var paid = 0
+  if cm_option_token(events, cm_field(events, at, 10)) != pg_absent { paid = 1 }
+  var out: bytes<tk_tool_header_bytes> = []
+  let first = ex_expect(cd_field_bytes <= tk_tool_header_bytes - len(out), checked_count)
+  push out cd_pair(token, first)
+  let second = ex_expect(cd_field_bytes <= tk_tool_header_bytes - len(out), checked_returns)
+  push out cd_pair(second, attaches)
+  let third = ex_expect(cd_field_bytes <= tk_tool_header_bytes - len(out), tk_effect(events, at))
+  push out cd_pair(third, recoverable)
+  let fourth = ex_expect(cd_field_bytes <= tk_tool_header_bytes - len(out), jobs)
+  push out cd_pair(fourth, paid)
+  let complete = ex_expect(len(out) == tk_tool_header_bytes, len(out))
+  return slice(out, 0, complete)
+}
+
+fn tk_record(events: bytes<pg_output_bytes_max>, at: u64, returns: bytes<pg_output_bytes_max>, framed: bytes<pg_output_bytes_max>, attaches: u64, jobs: u64) -> ck_result {
+  let count = ck_word(framed, 0)
+  let params: bytes<pg_output_bytes_max> = slice(framed, pg_word_bytes, len(framed))
+  let header = tk_header(events, at, count, len(returns), attaches, jobs)
+  var row: bytes<pg_output_bytes_max> = []
+  if len(header) > pg_output_bytes_max - len(row) { return ck_failed("bound check_tools_row_bytes_max") }
+  push row header
+  if len(returns) > pg_output_bytes_max - len(row) { return ck_failed("bound check_tools_row_bytes_max") }
+  push row returns
+  if len(params) > pg_output_bytes_max - len(row) { return ck_failed("bound check_tools_row_bytes_max") }
+  push row params
+  var out: bytes<pg_output_bytes_max> = []
+  if pg_word_bytes > pg_output_bytes_max - len(out) { return ck_failed("bound check_tools_row_bytes_max") }
+  push out ex_out_word(len(row))
+  if len(row) > pg_output_bytes_max - len(out) { return ck_failed("bound check_tools_row_bytes_max") }
+  push out row
+  return ck_passed(hex_of(out))
+}
+
+fn tk_tool_tail(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, at: u64, returns: bytes<pg_output_bytes_max>, framed: bytes<pg_output_bytes_max>, attaches: u64) -> ck_result {
+  let recovery_error = tk_recoverable(tokens, offsets, events, at)
+  if recovery_error != "" { return ck_failed(recovery_error) }
+  match tk_jobs(tokens, offsets, events, items, constants, at, returns) {
+    ck_failed(message) => { return ck_failed(message) }
+    ck_passed(encoded_jobs) => {
+      let jobs: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_jobs)
+      let checked = ex_expect(len(jobs) == pg_word_bytes, ck_word(jobs, 0))
+      return tk_record(events, at, returns, framed, attaches, checked)
+    }
+  }
+}
+
+fn tk_tool_returns(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, at: u64, framed: bytes<pg_output_bytes_max>) -> ck_result {
+  let source_type = cm_field(events, at, 3)
+  match tk_type(tokens, offsets, events, constants, sums, model_data, source_type) {
+    ck_failed(message) => { return ck_failed(message) }
+    ck_passed(encoded_returns) => {
+      let returns: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_returns)
+      match tk_paid_returns(tokens, offsets, events, at, returns, framed) {
+        ck_failed(message) => { return ck_failed(message) }
+        ck_passed(encoded_paid_params) => {
+          let paid_params: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_paid_params)
+          if not tk_returns_allowed(sums, returns) {
+            let token = cm_reply_source_type_token(offsets, events, source_type)
+            return ck_failed(ck_error(tokens, offsets, token, "a tool returns u64, bool, text, a text enum or a blob"))
+          }
+          match tk_attach(tokens, offsets, events, constants, sums, model_data, at, returns) {
+            ck_failed(message) => { return ck_failed(message) }
+            ck_passed(encoded_attach) => {
+              let attaches: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_attach)
+              let checked = ex_expect(len(attaches) == pg_word_bytes, ck_word(attaches, 0))
+              return tk_tool_tail(tokens, offsets, events, items, constants, at, returns, paid_params, checked)
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+fn tk_tool(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, fields: bytes<pg_output_bytes_max>, types: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, at: u64) -> ck_result {
+  let vector = cm_field(events, at, 1)
+  match cs_params(tokens, offsets, events, constants, sums, variants, fields, types, model_data, vector) {
+    ck_failed(message) => { return ck_failed(message) }
+    ck_passed(encoded_params) => {
+      let params: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_params)
+      let defaults = cm_field(events, at, 2)
+      match tk_defaults(tokens, offsets, events, constants, sums, variants, params, defaults) {
+        ck_failed(message) => { return ck_failed(message) }
+        ck_passed(encoded_framed) => {
+          let framed: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_framed)
+          return tk_tool_returns(tokens, offsets, events, items, constants, sums, model_data, at, framed)
+        }
+      }
+    }
+  }
+}
+
+fn tk_tools(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, items: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, fields: bytes<pg_output_bytes_max>, types: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>) -> ck_result {
+  let limits = tk_limits()
+  let item_count = ex_expect(len(items) % pg_word_bytes == 0, len(items) / pg_word_bytes)
+  let checked_items = ex_expect(item_count <= pg_tokens_max, item_count)
+  var seen: bytes<pg_output_bytes_max> = []
+  var rows: bytes<pg_output_bytes_max> = []
+  var count = 0
+  loop item below pg_tokens_max while item < checked_items {
+    let at = ck_word(items, item * pg_word_bytes)
+    if ck_first(events, at) == 13 {
+      let token = ck_first(events, cm_field(events, at, 0))
+      let claim_error = tk_claim(tokens, offsets, constants, model_data, seen, token)
+      if claim_error != "" { return ck_failed(claim_error) }
+      if tk_variant_name_exists(tokens, offsets, sums, variants, token) {
+        return ck_failed(ck_error(tokens, offsets, token, "tool '" ++ ck_name(tokens, offsets, token) ++ "' has the name of a variant"))
+      }
+      match tk_tool(tokens, offsets, events, items, constants, sums, variants, fields, types, model_data, at) {
+        ck_failed(message) => { return ck_failed(message) }
+        ck_passed(encoded_row) => {
+          let row: bytes<pg_output_bytes_max> = bytes_of_hex(encoded_row)
+          if len(row) > pg_output_bytes_max - len(rows) { return ck_failed("bound check_tools_bytes_max") }
+          push rows row
+        }
+      }
+      if pg_word_bytes > pg_output_bytes_max - len(seen) { return ck_failed("bound check_tools_seen_bytes_max") }
+      push seen ex_out_word(token)
+      if count == pg_tokens_max { return ck_failed("bound check_tools_max") }
+      count = count + 1
+    }
+  }
+  var out: bytes<pg_output_bytes_max> = []
+  if pg_word_bytes > pg_output_bytes_max - len(out) { return ck_failed("bound check_tools_bytes_max") }
+  push out ex_out_word(count)
+  if len(rows) > pg_output_bytes_max - len(out) { return ck_failed("bound check_tools_bytes_max") }
+  push out rows
+  return ck_passed(hex_of(out))
+}

@@ -1,0 +1,221 @@
+const tk_payment_ref: u64 = 4294967289
+
+fn tk_duplicate(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, token: u64, previous: u64) -> text {
+  let tk_position = pg_at(tokens, offsets, previous)
+  let tk_line = ex_decimal(ex_word(tokens, tk_position + 1))
+  let tk_column = ex_decimal(ex_word(tokens, tk_position + 1 + pg_word_bytes))
+  return ck_error(tokens, offsets, token, "'" ++ ck_name(tokens, offsets, token) ++ "' is already declared at " ++ tk_line ++ ":" ++ tk_column)
+}
+
+fn tk_claim(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, constants: bytes<pg_output_bytes_max>, model_data: bytes<pg_output_bytes_max>, seen: bytes<pg_output_bytes_max>, token: u64) -> text {
+  let tk_name = ck_name(tokens, offsets, token)
+  if cd_starts(tk_name, "_") and not cd_starts(tk_name, "_climb_") {
+    return ck_error(tokens, offsets, token, "tool '" ++ tk_name ++ "': names starting with '_' are reserved")
+  }
+  if cd_builtin_value(tk_name) { return ck_error(tokens, offsets, token, "tool '" ++ tk_name ++ "' has the name of a builtin") }
+  let tk_constant = ck_find_constant(tokens, offsets, constants, token)
+  if tk_constant != pg_absent { return tk_duplicate(tokens, offsets, token, ck_word(constants, tk_constant * ck_constant_bytes)) }
+  if len(model_data) != 0 {
+    let tk_model_size = ex_expect(len(model_data) >= cm_model_fixed_bytes, len(model_data))
+    let tk_model = ck_word(model_data, 0)
+    if ck_name(tokens, offsets, tk_model) == tk_name { return tk_duplicate(tokens, offsets, token, tk_model) }
+  }
+  let tk_count = ex_expect(len(seen) % pg_word_bytes == 0, len(seen) / pg_word_bytes)
+  let tk_bounded_count = ex_expect(tk_count <= pg_tokens_max, tk_count)
+  loop tk_prior below pg_tokens_max while tk_prior < tk_bounded_count {
+    let tk_previous = ck_word(seen, tk_prior * pg_word_bytes)
+    if ck_name(tokens, offsets, tk_previous) == tk_name { return tk_duplicate(tokens, offsets, token, tk_previous) }
+  }
+  return ""
+}
+
+fn tk_synthetic_variant(tk_sum: u64, tk_reference: u64, tk_ordinal: u64, tk_fields: u64) -> text {
+  if tk_sum == 0 {
+    let tk_checked = ex_expect(tk_ordinal == 0, tk_ordinal)
+    return "call"
+  }
+  if tk_sum == 1 {
+    if tk_ordinal == 0 { return "answer" }
+    let tk_checked = ex_expect(tk_ordinal == 1, tk_ordinal)
+    return "calls"
+  }
+  if tk_sum == 2 {
+    if tk_ordinal == 0 { return "user" }
+    if tk_ordinal == 1 { return "assistant" }
+    if tk_ordinal == 2 { return "result" }
+    if tk_ordinal == 3 { return "error" }
+    if tk_ordinal == 4 { return "unknown" }
+    let tk_checked = ex_expect(tk_ordinal == 5 or tk_ordinal == 6, tk_ordinal)
+    if tk_fields == 1 {
+      let tk_notice = ex_expect(tk_checked == 5, tk_checked)
+      return "notice"
+    }
+    let tk_attached = ex_expect(tk_fields == 2, tk_fields)
+    return "attached"
+  }
+  if tk_reference == cm_attempt_ref {
+    if tk_ordinal == 0 { return "ok" }
+    if tk_ordinal == 1 { return "throttled" }
+    if tk_ordinal == 2 { return "transient" }
+    if tk_ordinal == 3 { return "rejected" }
+    let tk_checked = ex_expect(tk_ordinal == 4, tk_ordinal)
+    return "interrupted"
+  }
+  let tk_dispatched = ex_expect(tk_reference == cm_dispatched_ref, tk_reference)
+  if tk_ordinal == 0 { return "ok" }
+  if tk_ordinal == 1 { return "failed" }
+  if tk_ordinal == 2 { return "unknown" }
+  let tk_checked = ex_expect(tk_ordinal == 3, tk_ordinal)
+  return "blob"
+}
+
+fn tk_variant_name_exists(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, token: u64) -> bool {
+  let tk_name = ck_name(tokens, offsets, token)
+  if tk_name == "ok" or tk_name == "failed" or tk_name == "unknown" { return true }
+  let tk_sum_count = ex_expect(len(sums) % ck_sum_bytes == 0, len(sums) / ck_sum_bytes)
+  let tk_count = ex_expect(len(variants) % cd_variant_bytes == 0, len(variants) / cd_variant_bytes)
+  let tk_bounded_count = ex_expect(tk_count <= pg_tokens_max, tk_count)
+  var tk_previous = pg_absent
+  var tk_ordinal = 0
+  loop tk_variant below pg_tokens_max while tk_variant < tk_bounded_count {
+    let tk_at = tk_variant * cd_variant_bytes
+    let tk_sum = ck_word(variants, tk_at)
+    let tk_sum_at = ex_expect(tk_sum < tk_sum_count, tk_sum * ck_sum_bytes)
+    if tk_sum == tk_previous { tk_ordinal = tk_ordinal + 1 }
+    else { tk_previous = tk_sum tk_ordinal = 0 }
+    let tk_kind = ck_word(sums, tk_sum_at + pg_word_bytes)
+    let tk_checked_kind = ex_expect(tk_kind <= 1, tk_kind)
+    if tk_checked_kind == 0 {
+      let tk_token = ck_word(variants, tk_at + pg_word_bytes)
+      var tk_variant_name = ""
+      if tk_token == pg_absent {
+        tk_variant_name = tk_synthetic_variant(tk_sum, ck_word(sums, tk_sum_at), tk_ordinal, ck_word(variants, tk_at + 3 * pg_word_bytes))
+      } else { tk_variant_name = ck_name(tokens, offsets, tk_token) }
+      if tk_variant_name == tk_name { return true }
+    }
+  }
+  return false
+}
+
+fn tk_params_count(params: bytes<pg_output_bytes_max>) -> u64 {
+  var tk_at = 0
+  var tk_count = 0
+  loop tk_param below pg_tokens_max while tk_at < len(params) {
+    let tk_header = ex_expect(cs_parameter_header_bytes <= len(params) - tk_at, tk_at)
+    let tk_size = ck_word(params, tk_header + pg_word_bytes)
+    let tk_start = tk_header + cs_parameter_header_bytes
+    let tk_positive = ex_expect(tk_size > 0, tk_size)
+    let tk_aligned = ex_expect(tk_positive % ck_type_node_bytes == 0, tk_positive)
+    let tk_checked_size = ex_expect(tk_aligned <= len(params) - tk_start, tk_aligned)
+    tk_at = tk_start + tk_checked_size
+    tk_count = tk_count + 1
+  }
+  let tk_complete = ex_expect(tk_at == len(params), tk_count)
+  return tk_complete
+}
+
+fn tk_defaults_count(events: bytes<pg_output_bytes_max>, defaults: u64) -> u64 {
+  var tk_at = ex_expect(ck_tag(events, defaults) == 5, defaults + pg_event_bytes)
+  var tk_count = 0
+  loop tk_default below pg_tokens_max while ck_tag(events, tk_at) != 6 {
+    let tk_present = ex_expect(ck_tag(events, tk_at) == 4, ck_first(events, tk_at))
+    let tk_checked_present = ex_expect(tk_present <= 1, tk_present)
+    tk_at = cm_skip(events, tk_at)
+    tk_count = tk_count + 1
+  }
+  let tk_complete = ex_expect(ck_tag(events, tk_at) == 6, tk_count)
+  return tk_complete
+}
+
+fn tk_default(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, typed: bytes<pg_output_bytes_max>, token: u64, tk_at: u64) -> ck_result {
+  let tk_present = ex_expect(ck_tag(events, tk_at) == 4, ck_first(events, tk_at))
+  if tk_present == 0 {
+    let tk_empty: bytes<pg_output_bytes_max> = []
+    return cs_literal(0, tk_empty)
+  }
+  let tk_checked_present = ex_expect(tk_present == 1, tk_present)
+  return cs_default_value(tokens, offsets, events, constants, sums, variants, typed, token, tk_at + pg_event_bytes)
+}
+
+fn tk_defaults(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, events: bytes<pg_output_bytes_max>, constants: bytes<pg_output_bytes_max>, sums: bytes<pg_output_bytes_max>, variants: bytes<pg_output_bytes_max>, params: bytes<pg_output_bytes_max>, defaults: u64) -> ck_result {
+  let tk_count = tk_params_count(params)
+  let tk_defaults_size = tk_defaults_count(events, defaults)
+  let tk_matching_count = ex_expect(tk_count == tk_defaults_size, tk_count)
+  var tk_at = 0
+  var tk_default_at = defaults + pg_event_bytes
+  var tk_out: bytes<pg_output_bytes_max> = []
+  if pg_word_bytes > pg_output_bytes_max - len(tk_out) { return ck_failed("bound check_tool_params_bytes_max") }
+  push tk_out ex_out_word(tk_matching_count)
+  loop tk_param below pg_tokens_max while tk_param < tk_matching_count {
+    let tk_token = ck_word(params, tk_at)
+    let tk_size = ck_word(params, tk_at + pg_word_bytes)
+    let tk_start = tk_at + cs_parameter_header_bytes
+    let tk_end = tk_start + tk_size
+    let tk_typed: bytes<pg_output_bytes_max> = slice(params, tk_start, tk_end)
+    match tk_default(tokens, offsets, events, constants, sums, variants, tk_typed, tk_token, tk_default_at) {
+      ck_failed(tk_message) => { return ck_failed(tk_message) }
+      ck_passed(tk_encoded_literal) => {
+        let tk_literal: bytes<pg_output_bytes_max> = bytes_of_hex(tk_encoded_literal)
+        if tk_end - tk_at > pg_output_bytes_max - len(tk_out) { return ck_failed("bound check_tool_params_bytes_max") }
+        push tk_out slice(params, tk_at, tk_end)
+        if len(tk_literal) > pg_output_bytes_max - len(tk_out) { return ck_failed("bound check_tool_params_bytes_max") }
+        push tk_out tk_literal
+      }
+    }
+    tk_at = tk_end
+    tk_default_at = cm_skip(events, tk_default_at)
+  }
+  let tk_complete_params = ex_expect(tk_at == len(params), tk_at)
+  let tk_complete_defaults = ex_expect(ck_tag(events, tk_default_at) == 6, tk_default_at)
+  return ck_passed(hex_of(tk_out))
+}
+
+fn tk_parameter_end(framed: bytes<pg_output_bytes_max>, tk_at: u64) -> u64 {
+  let tk_header = ex_expect(tk_at <= len(framed), tk_at)
+  let tk_checked_header = ex_expect(cs_parameter_header_bytes <= len(framed) - tk_header, tk_header)
+  let tk_size = ck_word(framed, tk_checked_header + pg_word_bytes)
+  let tk_start = tk_checked_header + cs_parameter_header_bytes
+  let tk_positive = ex_expect(tk_size > 0, tk_size)
+  let tk_aligned = ex_expect(tk_positive % ck_type_node_bytes == 0, tk_positive)
+  let tk_checked_size = ex_expect(tk_aligned <= len(framed) - tk_start, tk_aligned)
+  let tk_literal = tk_start + tk_checked_size
+  let tk_literal_header = ex_expect(cs_literal_header_bytes <= len(framed) - tk_literal, tk_literal)
+  let tk_kind = ck_word(framed, tk_literal_header)
+  let tk_checked_kind = ex_expect(tk_kind <= 3, tk_kind)
+  let tk_payload = ck_word(framed, tk_literal_header + pg_word_bytes)
+  if tk_checked_kind == 0 { let tk_absent = ex_expect(tk_payload == 0, tk_payload) }
+  if tk_checked_kind == 1 { let tk_number = ex_expect(tk_payload == pg_number_bytes, tk_payload) }
+  if tk_checked_kind == 2 { let tk_bool = ex_expect(tk_payload == pg_word_bytes, tk_payload) }
+  let tk_payload_start = tk_literal_header + cs_literal_header_bytes
+  let tk_checked_payload = ex_expect(tk_payload <= len(framed) - tk_payload_start, tk_payload)
+  return tk_payload_start + tk_checked_payload
+}
+
+fn tk_paid(tokens: bytes<pg_tokens_bytes_max>, offsets: bytes<pg_tokens_bytes_max>, owner: u64, framed: bytes<pg_output_bytes_max>) -> ck_result {
+  let tk_reference = ex_expect(tk_payment_ref == pg_absent - 6, tk_payment_ref)
+  let tk_count = ex_expect(ck_word(framed, 0) <= pg_tokens_max, ck_word(framed, 0))
+  var tk_at = pg_word_bytes
+  loop tk_param below pg_tokens_max while tk_param < tk_count {
+    let tk_end = tk_parameter_end(framed, tk_at)
+    let tk_token = ck_word(framed, tk_at)
+    let tk_checked_token = ex_expect(tk_token < pg_tokens_max, tk_token)
+    if ck_name(tokens, offsets, tk_checked_token) == "payment" {
+      return ck_failed(ck_error(tokens, offsets, owner, "'" ++ ck_name(tokens, offsets, owner) ++ "' is paid, so its parameter 'payment' carries the payment: rename the declared one"))
+    }
+    tk_at = tk_end
+  }
+  let tk_complete = ex_expect(tk_at == len(framed), tk_at)
+  if tk_count == pg_tokens_max { return ck_failed("bound check_tool_params_max") }
+  var tk_out: bytes<pg_output_bytes_max> = []
+  if pg_word_bytes > pg_output_bytes_max - len(tk_out) { return ck_failed("bound check_tool_params_bytes_max") }
+  push tk_out ex_out_word(tk_count + 1)
+  if tk_complete - pg_word_bytes > pg_output_bytes_max - len(tk_out) { return ck_failed("bound check_tool_params_bytes_max") }
+  push tk_out slice(framed, pg_word_bytes, tk_complete)
+  if cs_parameter_header_bytes > pg_output_bytes_max - len(tk_out) { return ck_failed("bound check_tool_params_bytes_max") }
+  push tk_out cd_pair(tk_reference, ck_type_node_bytes)
+  if ck_type_node_bytes > pg_output_bytes_max - len(tk_out) { return ck_failed("bound check_tool_params_bytes_max") }
+  push tk_out cd_text_type()
+  if cs_literal_header_bytes > pg_output_bytes_max - len(tk_out) { return ck_failed("bound check_tool_params_bytes_max") }
+  push tk_out cd_pair(3, 0)
+  return ck_passed(hex_of(tk_out))
+}
