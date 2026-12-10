@@ -1263,7 +1263,7 @@ impl World for SimWorld<'_> {
                 ("answers", events::answers_json(answers)),
             ]
         });
-        let (jobs, others): (Vec<(String, Answer)>, Vec<(String, Answer)>) = answers
+        let (jobs, others): (Vec<_>, Vec<_>) = answers
             .iter()
             .cloned()
             .partition(|(id, _)| crate::sim::jobs::Jobs::owns(id));
@@ -1643,7 +1643,6 @@ impl SimWorld<'_> {
             .model
             .as_ref()
             .expect("the checker admits model calls only with a model");
-        let mut rng = rng;
         let (calls_variant, calls_field) = model.calls_at();
         let variants = &self.program.sums[ir::REPLY].variants;
         let others: Vec<usize> = (0..variants.len())
@@ -1657,11 +1656,11 @@ impl SimWorld<'_> {
             let fields = variants[variant]
                 .fields
                 .iter()
-                .map(|field| Self::tool_value(self.program, &mut rng, field, self.edges.as_ref()))
+                .map(|field| Self::tool_value(self.program, rng, field, self.edges.as_ref()))
                 .collect();
             return Self::variant_json(&variants[variant].name, fields);
         }
-        let calls = self.drawn_calls(&mut rng, request);
+        let calls = self.drawn_calls(rng, request);
         let definition = &self.program.sums[ir::REPLY].variants[calls_variant];
         let mut calls = Some(calls);
         let fields = (0..definition.fields.len())
@@ -1671,7 +1670,7 @@ impl SimWorld<'_> {
                 } else {
                     Self::tool_value(
                         self.program,
-                        &mut rng,
+                        rng,
                         &definition.fields[field],
                         self.edges.as_ref(),
                     )

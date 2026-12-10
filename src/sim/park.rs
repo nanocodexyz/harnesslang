@@ -120,9 +120,7 @@ impl SimWorld<'_> {
             }
             _ => None,
         };
-        let Some(resume) = resume else {
-            return None;
-        };
+        let resume = resume?;
         self.parking.sent.push((
             suspension.turn,
             suspension.seq,

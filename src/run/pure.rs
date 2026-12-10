@@ -105,14 +105,16 @@ pub fn nibble(digit: u8) -> Option<u8> {
 }
 
 fn unhex(digits: &[u8], capacity: &ir::Constant) -> Result<Vec<u8>, String> {
-    if digits.len() % 2 != 0 {
+    if !digits.len().is_multiple_of(2) {
         return Err(HEX_TRAP.to_owned());
     }
     if (digits.len() / 2) as u64 > capacity.value {
         return Err(format!("bound({})", capacity.name));
     }
     digits
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| match (nibble(pair[0]), nibble(pair[1])) {
             (Some(high), Some(low)) => Ok((high << NIBBLE_BITS) | low),
             _ => Err(HEX_TRAP.to_owned()),

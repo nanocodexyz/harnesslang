@@ -416,6 +416,7 @@ fn request_turn(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn sequential_twin(
     program: &Program,
     target: Target,
@@ -772,7 +773,7 @@ pub fn report(summary: &Summary, options: &Options, file: &str) -> String {
                 format!(" side_questions={}", stats.side_questions)
             } else {
                 String::new()
-            } + &in_flight_stats(&stats)
+            } + &in_flight_stats(stats)
                 + &if stats.yields > 0 {
                     format!(" yields={}", stats.yields)
                 } else {

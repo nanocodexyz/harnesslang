@@ -543,17 +543,18 @@ fn deploy_known(api: &Api, bundle: &Bundle, variables: &[(String, String)]) -> R
     let (mut metadata, migration) = metadata(api, bundle, variables, tag.as_deref())?;
     let fingerprint = fingerprint(context.plant, bundle, &metadata);
     let message = format!("{DEPLOY_MESSAGE} {fingerprint}");
-    if let Some(serving) = serving_now? {
-        if serving.message == message && tag.as_deref() == Some(MIGRATION_TAG) {
-            context.say(&format!(
-                "  unchanged: version {} already serves fingerprint {} (deployment {})",
-                serving.version,
-                &fingerprint[..bundle::DIGEST_SHOWN],
-                serving.deployment
-            ));
-            context.say(&format!("  url {url}"));
-            return super::record(context, bundle, &serving.version, &url);
-        }
+    if let Some(serving) = serving_now?
+        && serving.message == message
+        && tag.as_deref() == Some(MIGRATION_TAG)
+    {
+        context.say(&format!(
+            "  unchanged: version {} already serves fingerprint {} (deployment {})",
+            serving.version,
+            &fingerprint[..bundle::DIGEST_SHOWN],
+            serving.deployment
+        ));
+        context.say(&format!("  url {url}"));
+        return super::record(context, bundle, &serving.version, &url);
     }
     annotate(&mut metadata, &message);
     let first = tag.is_none();
@@ -579,12 +580,12 @@ fn finish(
 ) -> Result<(), String> {
     let context = api.context;
     context.say(&format!("  {migration}"));
-    if let Some(answered) = uploaded.str_at(&["migration_tag"]) {
-        if answered != MIGRATION_TAG {
-            return Err(format!(
-                "the upload answered migration tag {answered}, not {MIGRATION_TAG}"
-            ));
-        }
+    if let Some(answered) = uploaded.str_at(&["migration_tag"])
+        && answered != MIGRATION_TAG
+    {
+        return Err(format!(
+            "the upload answered migration tag {answered}, not {MIGRATION_TAG}"
+        ));
     }
     let mut calls = vec![(DEPLOYMENTS, api.prepare(DEPLOYMENTS, &[], "", Body::Empty))];
     if first {
@@ -803,7 +804,7 @@ fn telemetry_body(api: &Api, events: u64, minutes: u64) -> Value {
     let context = api.context;
     let to = context.environment.now_ms;
     let from = to.saturating_sub(minutes * MILLISECONDS_PER_MINUTE);
-    let body = Value::object([
+    Value::object([
         ("queryId", Value::text(TELEMETRY_QUERY)),
         ("view", Value::text("events")),
         ("limit", Value::number(events)),
@@ -823,8 +824,7 @@ fn telemetry_body(api: &Api, events: u64, minutes: u64) -> Value {
                 ])]),
             )]),
         ),
-    ]);
-    body
+    ])
 }
 
 fn telemetry_events(result: Value) -> Result<Vec<super::Seen>, String> {

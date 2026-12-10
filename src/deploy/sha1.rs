@@ -27,7 +27,7 @@ pub fn sha1(bytes: &[u8]) -> [u8; 20] {
         0,
         "padding fills whole blocks"
     );
-    for block in padded.chunks_exact(SHA1_BLOCK_BYTES) {
+    for block in padded.as_chunks::<SHA1_BLOCK_BYTES>().0 {
         compress(&mut state, block);
     }
     let mut digest = [0_u8; 20];
@@ -39,8 +39,8 @@ pub fn sha1(bytes: &[u8]) -> [u8; 20] {
 
 fn compress(state: &mut [u32; 5], block: &[u8]) {
     let mut schedule = [0_u32; SHA1_SCHEDULE_WORDS];
-    for (index, word) in block.chunks_exact(4).enumerate() {
-        schedule[index] = u32::from_be_bytes([word[0], word[1], word[2], word[3]]);
+    for (index, word) in block.as_chunks::<4>().0.iter().enumerate() {
+        schedule[index] = u32::from_be_bytes(*word);
     }
     for index in 16..SHA1_SCHEDULE_WORDS {
         schedule[index] = (schedule[index - 3]

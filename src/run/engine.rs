@@ -2037,7 +2037,7 @@ impl<'a> Engine<'a> {
                 .insert(seq, SiteLog::Done(call.clone(), output.clone()));
         }
         let site = &self.handler.sites[site_id];
-        self.decode(site, &call, &output)
+        self.decode(site, call, &output)
     }
 
     fn cell_site(&mut self, code: crate::ir::CodeId, seq: u64, call: Call) -> Result<Value, Halt> {

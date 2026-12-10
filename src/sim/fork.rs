@@ -133,8 +133,7 @@ impl SimWorld<'_> {
                     "the parent's durable journal does not replay: {exit:?}"
                 ))
             })?;
-        fork::records_of(self.program, &fork::input(&selected, key, payload))
-            .map_err(|error| unequal(error))
+        fork::records_of(self.program, &fork::input(&selected, key, payload)).map_err(unequal)
     }
 
     fn fork_checked(

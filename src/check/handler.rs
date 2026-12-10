@@ -1069,7 +1069,7 @@ impl Checker<'_> {
         )
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
     fn match_with(
         &mut self,
         at: Position,

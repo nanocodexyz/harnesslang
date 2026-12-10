@@ -522,7 +522,9 @@ fn decode_hex(hex: &str) -> Vec<u8> {
         .map_while(|byte| (byte as char).to_digit(16).map(|digit| digit as u8))
         .collect();
     digits
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| (pair[0] << 4) | pair[1])
         .collect()
 }

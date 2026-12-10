@@ -13,13 +13,11 @@ pub struct MultiplyRotate {
 
 impl Hasher for MultiplyRotate {
     fn write(&mut self, bytes: &[u8]) {
-        let mut chunks = bytes.chunks_exact(size_of::<u64>());
-        for chunk in &mut chunks {
-            self.write_u64(u64::from_le_bytes(
-                chunk.try_into().expect("an exact chunk is a word"),
-            ));
+        let (chunks, remainder) = bytes.as_chunks::<{ size_of::<u64>() }>();
+        for chunk in chunks {
+            self.write_u64(u64::from_le_bytes(*chunk));
         }
-        for byte in chunks.remainder() {
+        for byte in remainder {
             self.write_u64(u64::from(*byte));
         }
     }

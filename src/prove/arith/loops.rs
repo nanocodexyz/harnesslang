@@ -160,8 +160,7 @@ impl Prover<'_> {
                     Some(var) => var,
                     None => {
                         let name = self.label(kind);
-                        let var = self.fresh(state, &name, i128::from(bound.value) - 1);
-                        var
+                        self.fresh(state, &name, i128::from(bound.value) - 1)
                     }
                 };
                 state.env.insert(Quantity::Local(index), var);

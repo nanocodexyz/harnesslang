@@ -101,8 +101,8 @@ fn sha256_block(hash: &mut [u32; 8], block: &[u8]) {
         "sha-256 compresses whole blocks"
     );
     let mut words = [0_u32; SHA256_ROUNDS];
-    for (index, chunk) in block.chunks_exact(4).enumerate() {
-        words[index] = u32::from_be_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+    for (index, chunk) in block.as_chunks::<4>().0.iter().enumerate() {
+        words[index] = u32::from_be_bytes(*chunk);
     }
     for index in 16..SHA256_ROUNDS {
         let early = words[index - 15];
@@ -145,11 +145,10 @@ fn sha256_block(hash: &mut [u32; 8], block: &[u8]) {
 
 pub fn sha256_hex(bytes: &[u8]) -> String {
     let mut hash = SHA256_INITIAL;
-    let mut blocks = bytes.chunks_exact(SHA256_BLOCK_BYTES);
-    for block in blocks.by_ref() {
+    let (blocks, rest) = bytes.as_chunks::<SHA256_BLOCK_BYTES>();
+    for block in blocks {
         sha256_block(&mut hash, block);
     }
-    let rest = blocks.remainder();
     let mut tail = Vec::with_capacity(2 * SHA256_BLOCK_BYTES);
     tail.extend_from_slice(rest);
     tail.push(0x80);
@@ -158,7 +157,7 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     }
     let bits = (bytes.len() as u64).wrapping_mul(8);
     tail.extend_from_slice(&bits.to_be_bytes());
-    for block in tail.chunks_exact(SHA256_BLOCK_BYTES) {
+    for block in tail.as_chunks::<SHA256_BLOCK_BYTES>().0 {
         sha256_block(&mut hash, block);
     }
     let mut out = String::with_capacity(DIGEST_HEX_LEN);
@@ -210,7 +209,7 @@ fn sextet(byte: u8) -> Option<u32> {
 
 pub fn base64_decode(text: &str) -> Result<Vec<u8>, String> {
     let bytes = text.as_bytes();
-    if bytes.len() % BASE64_GROUP_CHARS != 0 {
+    if !bytes.len().is_multiple_of(BASE64_GROUP_CHARS) {
         return Err(format!(
             "{} characters, not a multiple of {BASE64_GROUP_CHARS}",
             bytes.len()
@@ -218,7 +217,7 @@ pub fn base64_decode(text: &str) -> Result<Vec<u8>, String> {
     }
     let mut out = Vec::with_capacity(bytes.len() / BASE64_GROUP_CHARS * BASE64_GROUP_BYTES);
     let groups = bytes.len() / BASE64_GROUP_CHARS;
-    for (index, group) in bytes.chunks_exact(BASE64_GROUP_CHARS).enumerate() {
+    for (index, group) in bytes.as_chunks::<BASE64_GROUP_CHARS>().0.iter().enumerate() {
         let padding = group
             .iter()
             .rev()

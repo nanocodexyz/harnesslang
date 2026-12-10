@@ -127,7 +127,7 @@ fn fraction_from(digits: &[u8]) -> Option<u32> {
         let digit = digits.get(index).map_or(0, |byte| byte - b'0');
         scaled = scaled * 10 + u128::from(digit);
     }
-    if scaled % FRACTION_SCALE != 0 {
+    if !scaled.is_multiple_of(FRACTION_SCALE) {
         return None;
     }
     u32::try_from(scaled / FRACTION_SCALE).ok()

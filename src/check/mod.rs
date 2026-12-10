@@ -2317,12 +2317,10 @@ fn idle(
 }
 
 fn session_end(source: &ast::Program) -> Option<ast::Program> {
-    let Some(ending) = source.items.iter().find_map(|item| match item {
+    let ending = source.items.iter().find_map(|item| match item {
         Item::Handler(handler) if handler.ends_session => Some(handler),
         _ => None,
-    }) else {
-        return None;
-    };
+    })?;
     let at = ending.name.at;
     let ended = ast::Name {
         text: ir::SESSION_ENDED_FIELD.to_owned(),

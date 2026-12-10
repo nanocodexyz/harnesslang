@@ -517,17 +517,17 @@ fn deploy(api: &Api, bundle: &Bundle, variables: &[(String, String)]) -> Result<
         Some(project) => project,
         None => project(api, bundle, variables)?,
     };
-    if let Some(serving) = &project.serving {
-        if serving.str_at(&["meta", FINGERPRINT_META]) == Some(fingerprint.as_str()) {
-            let id = serving.str_at(&["id"]).unwrap_or("?").to_owned();
-            let url = format!("https://{}", serving_url(serving));
-            context.say(&format!(
-                "  unchanged: deployment {id} already serves fingerprint {}",
-                &fingerprint[..super::bundle::DIGEST_SHOWN]
-            ));
-            context.say(&format!("  url {url}"));
-            return super::record(context, bundle, &id, &url);
-        }
+    if let Some(serving) = &project.serving
+        && serving.str_at(&["meta", FINGERPRINT_META]) == Some(fingerprint.as_str())
+    {
+        let id = serving.str_at(&["id"]).unwrap_or("?").to_owned();
+        let url = format!("https://{}", serving_url(serving));
+        context.say(&format!(
+            "  unchanged: deployment {id} already serves fingerprint {}",
+            &fingerprint[..super::bundle::DIGEST_SHOWN]
+        ));
+        context.say(&format!("  url {url}"));
+        return super::record(context, bundle, &id, &url);
     }
     if !variables.is_empty() && !project.created {
         let body = Value::Array(
